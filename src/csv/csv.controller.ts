@@ -86,6 +86,37 @@ export class CsvController {
   }
 
   /**
+   * Importar actors desde CSV
+   */
+  @Post('import/actors')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: './uploads',
+        filename: (req, file, cb) =>
+          cb(null, Date.now() + '-' + file.originalname),
+      }),
+      fileFilter: (req, file, cb) => {
+        if (!file.originalname.match(/\.(csv)$/)) {
+          return cb(new BadRequestException('Solo archivos CSV permitidos'), false);
+        }
+        cb(null, true);
+      },
+    }),
+  )
+  async importActors(
+    @UploadedFile() file: Express.Multer.File,
+    @Query('chunkSize') chunkSize?: number,
+  ) {
+    const fullPath = join(process.cwd(), file.path);
+    return await this.bulkImportService.startBulkImport(
+      fullPath,
+      ImportEntity.ACTOR,
+      chunkSize ? parseInt(chunkSize.toString()) : 5000,
+    );
+  }
+
+  /**
    * Ver progreso de importación
    */
   @Get('import/progress/:entity')
