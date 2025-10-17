@@ -1,15 +1,18 @@
 import { Queue } from 'bullmq';
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class BullmqProvider {
   public readonly csvQueue: Queue;
 
-  constructor() {
+  constructor(
+    private readonly configService: ConfigService,
+  ) {
     this.csvQueue = new Queue('csv-processor', {
       connection: {
-        host: '127.0.0.1',
-        port: 6379,
+        host: this.configService.get('REDIS_HOST'),
+        port: this.configService.get('REDIS_PORT'),
       },
     });
   }

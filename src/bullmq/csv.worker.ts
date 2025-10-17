@@ -2,49 +2,26 @@ import { Worker, QueueEvents } from 'bullmq';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import * as fs from 'fs';
 import { parse } from 'csv-parse';
-
-// 🔹 Función para contar filas del archivo
-async function countLines(filePath: string): Promise<number> {
-  return new Promise((resolve, reject) => {
-    let lines = 0;
-    const stream = fs.createReadStream(filePath, { encoding: 'utf8' });
-
-    stream.on('data', (chunk) => {
-      for (let i = 0; i < chunk.length; i++) {
-        if (chunk[i] === '\n') lines++;
-      }
-    });
-
-    stream.on('end', () => resolve(lines - 1)); // -1 header
-    stream.on('error', reject);
-  });
-}
-
-// 🔹 Función para mostrar barra de progreso
-function renderProgressBar(percent: number) {
-  const totalBars = 30; // ancho de la barra (cambiar si querés más detalle)
-  const filledBars = Math.round((percent / 100) * totalBars);
-  const emptyBars = totalBars - filledBars;
-
-  const bar = '█'.repeat(filledBars) + '░'.repeat(emptyBars);
-
-  process.stdout.clearLine(0); // limpia la línea
-  process.stdout.cursorTo(0); // vuelve al inicio
-  process.stdout.write(`📊 [${bar}] ${percent}%`);
-}
+import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class CsvWorker implements OnModuleInit {
-  async onModuleInit() {
-    const connection = { host: '127.0.0.1', port: 6379 };
+  constructor(
+    private readonly configService: ConfigService,
+  ) {}
 
-    // Worker que procesa los jobs de la cola
+  async onModuleInit() {
+    const connection = {
+      host: this.configService.get('REDIS_HOST'),
+      port: this.configService.get('REDIS_PORT'),
+    };
+
     new Worker(
       'csv-processor',
       async (job) => {
         const { filePath } = job.data;
 
-        const totalRows = await countLines(filePath);
+        const totalRows = await this.countLines(filePath);
         console.log(`📁 Procesando archivo con ${totalRows} filas...\n`);
 
         let count = 0;
@@ -57,12 +34,12 @@ export class CsvWorker implements OnModuleInit {
 
               if (count % 10000 === 0 || count === totalRows) {
                 const percent = Math.round((count / totalRows) * 100);
-                await job.updateProgress(percent); // guarda en Redis
-                renderProgressBar(percent); // muestra barra en consola
+                await job.updateProgress(percent);
+                this.renderProgressBar(percent);
               }
             })
             .on('end', () => {
-              renderProgressBar(100);
+              this.renderProgressBar(100);
               console.log('\n✅ Procesamiento completo!');
               resolve();
             })
@@ -74,7 +51,6 @@ export class CsvWorker implements OnModuleInit {
       { connection },
     );
 
-    // Eventos
     const events = new QueueEvents('csv-processor', { connection });
     await events.waitUntilReady();
 
@@ -85,5 +61,33 @@ export class CsvWorker implements OnModuleInit {
     events.on('failed', ({ jobId, failedReason }) => {
       console.error(`\n❌ Job ${jobId} falló: ${failedReason}`);
     });
+  }
+
+  private async countLines(filePath: string): Promise<number> {
+    return new Promise((resolve, reject) => {
+      let lines = 0;
+      const stream = fs.createReadStream(filePath, { encoding: 'utf8' });
+  
+      stream.on('data', (chunk) => {
+        for (let i = 0; i < chunk.length; i++) {
+          if (chunk[i] === '\n') lines++;
+        }
+      });
+  
+      stream.on('end', () => resolve(lines - 1)); // -1 header
+      stream.on('error', reject);
+    });
+  }
+  
+  private renderProgressBar(percent: number) {
+    const totalBars = 30;
+    const filledBars = Math.round((percent / 100) * totalBars);
+    const emptyBars = totalBars - filledBars;
+  
+    const bar = '█'.repeat(filledBars) + '░'.repeat(emptyBars);
+  
+    process.stdout.clearLine(0);
+    process.stdout.cursorTo(0);
+    process.stdout.write(`📊 [${bar}] ${percent}%`);
   }
 }
