@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { CsvModule } from './csv/csv.module';
 import { BullmqModule } from './bullmq/bullmq.module';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { GenreModule } from './genre/genre.module';
 import { configuration } from './config/app.config';
 import { envValidationSchema } from './config/env.validation';
 import { getTypeOrmConfig } from './config/database.config';
-import { TypeOrmModule } from '@nestjs/typeorm';
 
 @Module({
   imports: [
@@ -18,8 +19,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
       useFactory: getTypeOrmConfig,
       inject: [ConfigService],
     }),
-    CsvModule,
     BullmqModule,
+    CsvModule,
+    GenreModule,
   ],
 })
 export class AppModule {}

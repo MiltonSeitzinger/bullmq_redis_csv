@@ -14,15 +14,18 @@ export const getTypeOrmConfig = async (
   const dbType = get('DATABASE_TYPE') as SupportedDbType;
 
   return {
-    type: dbType,
+    type: 'postgres',
     host: get('DATABASE_HOST'),
     port: Number(get('DATABASE_PORT')),
     username: get('DATABASE_USERNAME'),
     password: get('DATABASE_PASSWORD'),
     database: get('DATABASE_DATABASE'),
-    entities: [],
-    migrations: ['./dist/migrations/*.js'],
-    synchronize: false,
-    logging: false,
+    entities: [__dirname + '/../**/*.entity{.ts,.js}'],
+    synchronize: get('SCOPE') === 'development', 
+    logging: get('SCOPE') === 'development',
+    extra: {
+      max: 20, 
+      min: 5,
+    },
   };
 };
