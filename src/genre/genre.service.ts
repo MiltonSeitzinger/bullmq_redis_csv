@@ -15,9 +15,8 @@ export class GenreService {
     private readonly bullmq: BullmqProvider,
   ) {}
 
-  // CREATE (Asíncrono con BullMQ)
   async create(createGenreDto: CreateGenreDto): Promise<JobResponse> {
-    const job = await this.bullmq.genreQueue.add('import-genre-chunk', createGenreDto);
+    const job = await this.bullmq.csvQueue.add('import-genre-chunk', createGenreDto);
 
     return {
       message: 'Genre encolado para importación',
@@ -26,7 +25,6 @@ export class GenreService {
     };
   }
 
-  // READ (Síncrono - lectura directa de DB)
   async findAll(page: number = 1, limit: number = 50) {
     const [data, total] = await this.genreRepository.findAndCount({
       order: { name: 'ASC' },
@@ -49,7 +47,7 @@ export class GenreService {
 
   // Verificar estado del job
   async getJobStatus(jobId: string): Promise<JobStatusResponse> {
-    const job = await this.bullmq.genreQueue.getJob(jobId);
+    const job = await this.bullmq.csvQueue.getJob(jobId);
 
     if (!job) {
       throw new NotFoundException(`Job ${jobId} no encontrado`);

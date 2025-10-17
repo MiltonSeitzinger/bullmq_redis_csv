@@ -7,6 +7,7 @@ import { GenreModule } from './genre/genre.module';
 import { configuration } from './config/app.config';
 import { envValidationSchema } from './config/env.validation';
 import { getTypeOrmConfig } from './config/database.config';
+import { CountriesModule } from './countries/countries.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { getTypeOrmConfig } from './config/database.config';
     BullmqModule,
     CsvModule,
     GenreModule,
+    CountriesModule,
   ],
 })
 export class AppModule {}

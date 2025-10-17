@@ -58,7 +58,6 @@ export class BulkImportService {
     }));
 
     // Agregar todos los jobs en batch
-    const queueName = `${entity}-import`;
     const queue = this.getQueueByEntity(entity);
     await queue.addBulk(jobs);
 
@@ -68,7 +67,7 @@ export class BulkImportService {
       totalRecords: totalLines,
       totalChunks: chunks.length,
       chunkSize,
-      queueName,
+      queueName: 'csv-imports',
       estimatedTime: this.estimateTime(totalLines, chunkSize),
     };
   }
@@ -115,12 +114,8 @@ export class BulkImportService {
    * Obtiene la cola según la entidad
    */
   private getQueueByEntity(entity: ImportEntity) {
-    switch (entity) {
-      case ImportEntity.GENRE:
-        return this.bullmq.genreQueue;
-      default:
-        throw new Error(`Unknown entity: ${entity}`);
-    }
+    // Siempre retorna la misma cola para todos
+    return this.bullmq.csvQueue;
   }
 
   /**

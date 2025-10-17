@@ -6,6 +6,7 @@ import { CsvReaderService } from '../../csv/services/csv-reader.service';
 import { ImportEntity } from '../enum/entity.enum';
 import { Genre } from 'src/genre/entities/genre.entity';
 import { QueryFailedError } from 'typeorm';
+import { Country } from 'src/countries/entities/country.entity';
 
 @Injectable()
 export class BulkImportWorker implements OnModuleInit {
@@ -21,13 +22,11 @@ export class BulkImportWorker implements OnModuleInit {
       port: this.configService.get('REDIS_PORT'),
     };
 
-
+    // Worker escucha la cola 'csv-imports'
     new Worker(
-      'genre-import',
+      'csv-imports',
       async (job) => {
-        if (job.name.startsWith('import-genre-chunk')) {
-          return await this.processBulkImport(job);
-        }
+        return await this.processBulkImport(job);
       },
       {
         connection,
@@ -35,7 +34,7 @@ export class BulkImportWorker implements OnModuleInit {
       },
     );
 
-    console.log('✅ Bulk Import Worker iniciado');
+    console.log('✅ Bulk Import Worker iniciado (escuchando: csv-imports)');
   }
 
   private async processBulkImport(job: any) {
@@ -102,6 +101,10 @@ export class BulkImportWorker implements OnModuleInit {
         return records.map((r) => ({
           name: r.name?.trim(),
         }));
+      case ImportEntity.COUNTRY:
+        return records.map((r) => ({
+          name: r.name?.trim(),
+        }));
 
       default:
         throw new Error(`Unknown entity: ${entity}`);
@@ -120,6 +123,9 @@ export class BulkImportWorker implements OnModuleInit {
       switch (entity) {
         case ImportEntity.GENRE:
           EntityClass = Genre;
+          break;
+        case ImportEntity.COUNTRY:
+          EntityClass = Country;
           break;
         default:
           throw new Error(`Unknown entity: ${entity}`);

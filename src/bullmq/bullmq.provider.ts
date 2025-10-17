@@ -5,10 +5,6 @@ import { ConfigService } from '@nestjs/config';
 @Injectable()
 export class BullmqProvider implements OnModuleInit {
   public readonly csvQueue: Queue;
-  public readonly genreQueue: Queue;
-  public readonly actorQueue: Queue;
-  public readonly directorQueue: Queue;
-  public readonly movieQueue: Queue;
 
   constructor(private readonly configService: ConfigService) {
     const connection = {
@@ -26,38 +22,31 @@ export class BullmqProvider implements OnModuleInit {
       removeOnFail: false,
     };
 
-    // Cola para procesar CSVs (imports masivos)
-    this.genreQueue = new Queue('genre-import', {
+    // UNA SOLA COLA para todos los imports
+    this.csvQueue = new Queue('csv-imports', {
       connection,
       defaultJobOptions,
     });
-
   }
 
   async onModuleInit() {
-    console.log('✅ BullMQ Queues inicializadas');
+    console.log('✅ BullMQ Queue inicializada (csv-imports)');
   }
 
   /**
-   * Obtiene estadísticas de todas las colas
+   * Obtiene estadísticas de la cola
    */
   async getAllQueuesStats() {
-    const queues = [
-      { name: 'genre-import', queue: this.genreQueue },
-    ];
-
-    const stats = await Promise.all(
-      queues.map(async ({ name, queue }) => {
-        const counts = await queue.getJobCounts(
-          'waiting',
-          'active',
-          'completed',
-          'failed',
-        );
-        return { name, ...counts };
-      }),
+    const counts = await this.csvQueue.getJobCounts(
+      'waiting',
+      'active',
+      'completed',
+      'failed',
     );
 
-    return stats;
+    return {
+      name: 'csv-imports',
+      ...counts,
+    };
   }
 }
