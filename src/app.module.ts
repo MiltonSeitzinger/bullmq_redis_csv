@@ -9,6 +9,7 @@ import { envValidationSchema } from './config/env.validation';
 import { getTypeOrmConfig } from './config/database.config';
 import { CountriesModule } from './countries/countries.module';
 import { ActorsModule } from './actors/actors.module';
+import { DirectorsModule } from './directors/directors.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { ActorsModule } from './actors/actors.module';
     GenreModule,
     CountriesModule,
     ActorsModule,
+    DirectorsModule,
   ],
 })
 export class AppModule {}

@@ -22,7 +22,7 @@ export const getTypeOrmConfig = async (
     database: get('DATABASE_DATABASE'),
     entities: [__dirname + '/../**/*.entity{.ts,.js}'],
     synchronize: get('SCOPE') === 'development', 
-    logging: get('SCOPE') === 'development',
+    logging: false,
     extra: {
       max: 20, 
       min: 5,

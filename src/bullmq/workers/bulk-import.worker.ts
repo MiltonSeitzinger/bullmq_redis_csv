@@ -8,6 +8,7 @@ import { Genre } from 'src/genre/entities/genre.entity';
 import { QueryFailedError } from 'typeorm';
 import { Country } from 'src/countries/entities/country.entity';
 import { Actor } from 'src/actors/entities/actor.entity';
+import { Director } from 'src/directors/entities/director.entity';
 
 @Injectable()
 export class BulkImportWorker implements OnModuleInit {
@@ -111,6 +112,10 @@ export class BulkImportWorker implements OnModuleInit {
         return records.map((r) => ({
           name: r.name?.trim(),
         }));
+      case ImportEntity.DIRECTOR:
+        return records.map((r) => ({
+          name: r.name?.trim(),
+        }));
       default:
         throw new Error(`Unknown entity: ${entity}`);
     }
@@ -135,6 +140,9 @@ export class BulkImportWorker implements OnModuleInit {
         case ImportEntity.ACTOR:
           EntityClass = Actor;
           break;
+        case ImportEntity.DIRECTOR:
+          EntityClass = Director;
+          break;  
         default:
           throw new Error(`Unknown entity: ${entity}`);
       }

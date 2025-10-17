@@ -9,10 +9,12 @@ import { CountryWorker } from './workers/country.worker';
 import { Country } from 'src/countries/entities/country.entity';
 import { Actor } from 'src/actors/entities/actor.entity';
 import { ActorWorker } from './workers/actor.worker';
+import { Director } from 'src/directors/entities/director.entity';
+import { DirectorWorker } from './workers/director.worker';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Genre, Country, Actor]),
+    TypeOrmModule.forFeature([Genre, Country, Actor, Director]),
     CsvModule,
   ],
   providers: [
@@ -21,6 +23,7 @@ import { ActorWorker } from './workers/actor.worker';
     GenreWorker,
     CountryWorker,
     ActorWorker,
+    DirectorWorker,
   ],
   exports: [BullmqProvider],
 })
