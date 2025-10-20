@@ -1,5 +1,6 @@
-import { ApiProperty } from "@nestjs/swagger";
-import { Column, Entity, Index, PrimaryGeneratedColumn, Unique } from "typeorm";
+import { ApiProperty } from '@nestjs/swagger';
+import { Column, Entity, Index, OneToMany, PrimaryGeneratedColumn, Unique } from 'typeorm';
+import { Movie } from 'src/movies/entities/movie.entity';
 
 @Entity('actor')
 @Unique(['name'])
@@ -12,4 +13,8 @@ export class Actor {
   @Column({ type: 'varchar', length: 150, nullable: false })
   @ApiProperty({ description: 'The name of the actor', example: 'John Doe' })
   name: string;
+
+  @OneToMany(() => Movie, (movie) => movie.actor)
+  @ApiProperty({ description: 'Movies in which this actor appears', type: () => [Movie] })
+  movies: Movie[];
 }

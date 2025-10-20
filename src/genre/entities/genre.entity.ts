@@ -1,6 +1,7 @@
-import { ApiProperty } from "@nestjs/swagger";
-import { Column, Entity, Index, PrimaryGeneratedColumn, Unique } from "typeorm";
-import { GenreEnum } from "../enum/genre.enum";
+import { ApiProperty } from '@nestjs/swagger';
+import { Column, Entity, Index, OneToMany, PrimaryGeneratedColumn, Unique } from 'typeorm';
+import { GenreEnum } from '../enum/genre.enum';
+import { Movie } from 'src/movies/entities/movie.entity';
 
 @Entity('genre')
 @Unique(['name'])
@@ -11,6 +12,10 @@ export class Genre {
   id: number;
 
   @Column({ type: 'enum', enum: GenreEnum, nullable: false })
-  @ApiProperty({ description: 'The name of the genre', example: GenreEnum.Comedy})
+  @ApiProperty({ description: 'The name of the genre', example: GenreEnum.Comedy })
   name: GenreEnum;
+
+  @OneToMany(() => Movie, (movie) => movie.genre)
+  @ApiProperty({ description: 'Movies that belong to this genre', type: () => [Movie] })
+  movies: Movie[];
 }

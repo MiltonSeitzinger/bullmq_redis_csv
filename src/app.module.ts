@@ -10,6 +10,7 @@ import { getTypeOrmConfig } from './config/database.config';
 import { CountriesModule } from './countries/countries.module';
 import { ActorsModule } from './actors/actors.module';
 import { DirectorsModule } from './directors/directors.module';
+import { MoviesModule } from './movies/movies.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { DirectorsModule } from './directors/directors.module';
     CountriesModule,
     ActorsModule,
     DirectorsModule,
+    MoviesModule,
   ],
 })
 export class AppModule {}

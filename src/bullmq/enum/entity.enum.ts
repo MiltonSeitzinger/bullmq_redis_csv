@@ -3,4 +3,5 @@ export enum ImportEntity {
   COUNTRY = 'countries',
   ACTOR = 'actors',
   DIRECTOR = 'directors',
+  MOVIE = 'movies',
 }
