@@ -45,16 +45,11 @@ export class BulkImportWorker implements OnModuleInit {
     const { filePath, entity, chunk, chunkSize } = job.data;
     const { chunkIndex, startLine, endLine, totalChunks } = chunk;
 
-    console.log(
-      `📦 Procesando ${entity} - Chunk ${chunkIndex + 1}/${totalChunks} (líneas ${startLine}-${endLine})`,
-    );
-
     await job.updateProgress(0);
 
     try {
       // 1. Leer chunk del CSV
-      const records = await this.csvReader.readChunkFromFile(filePath, startLine, chunkSize);
-      console.log(`✅ Leídos ${records.length} registros del chunk ${chunkIndex}`);
+      const records = await this.csvReader.readChunkFromFile(filePath, startLine, chunkSize);      
       await job.updateProgress(33);
 
       if (records.length === 0) {
@@ -165,7 +160,7 @@ export class BulkImportWorker implements OnModuleInit {
    * Bulk insert optimizado con TypeORM
    */
   private async bulkInsert(entity: ImportEntity, records: any[]): Promise<number> {
-    const MAX_ROWS_PER_INSERT = 4000;
+     const MAX_ROWS_PER_INSERT = 20000; // Aumentar tamaño de sub-lote
     let insertedCount = 0;
   
     // 🔹 Determinar clase de entidad
@@ -189,61 +184,44 @@ export class BulkImportWorker implements OnModuleInit {
       default:
         throw new Error(`Unknown entity: ${entity}`);
     }
-  
-     // 🔹 Subdividir registros
-     console.log(`📊 Procesando ${records.length} registros en sub-lotes de ${MAX_ROWS_PER_INSERT}`);
      
-     for (let i = 0; i < records.length; i += MAX_ROWS_PER_INSERT) {
-       const slice = records.slice(i, i + MAX_ROWS_PER_INSERT);
-       if (slice.length === 0) continue;
-  
-      // 🚀 nuevo queryRunner por sublote con TRANSACCIÓN EXPLÍCITA
-      const queryRunner = this.dataSource.createQueryRunner();
-      await queryRunner.connect();
-      await queryRunner.startTransaction();
-
-      try {
-
-
-        const result = await queryRunner.manager
-          .createQueryBuilder()
-          .insert()
-          .into(EntityClass)
-          .values(slice)
-          .orIgnore()
-          .execute();
-
-        // COMMIT explícito
-        await queryRunner.commitTransaction();
-
-        // PostgreSQL devuelve affectedRows en result.raw
-        const actuallyInserted = result.raw?.affectedRows || result.identifiers.length;
-        const duplicates = slice.length - actuallyInserted;
-        insertedCount += actuallyInserted;
-      } catch (err) {
-        // ROLLBACK en caso de error
-        await queryRunner.rollbackTransaction();
-        console.error(`⚠️ Error en sub-lote ${Math.floor(i / MAX_ROWS_PER_INSERT) + 1} de ${entity}: ${err.message}`);
-      } finally {
-        await queryRunner.release(); // 🔚 cierra conexión tras cada insert
-      }
-     }
-   
-     const totalDuplicates = records.length - insertedCount;
-     console.log(`🎯 Total insertados en ${entity}: ${insertedCount}/${records.length} registros`);
-     console.log(`📊 Duplicados ignorados: ${totalDuplicates} (${Math.round((totalDuplicates/records.length)*100)}%)`);
+     // 🚀 Un solo QueryRunner para todo el chunk (más eficiente)
+     const queryRunner = this.dataSource.createQueryRunner();
+     await queryRunner.connect();
      
-     // Verificar que los datos se insertaron realmente
-     if (entity === ImportEntity.MOVIE) {
-       const count = await this.dataSource.getRepository(Movie).count();
-       console.log(`🔍 Verificación: Total movies en DB = ${count}`);
+     try {
+       // Iniciar transacción para todo el chunk
+       await queryRunner.startTransaction();
        
-       // Si no se insertó nada nuevo, es probable que solo haya duplicados
-       if (insertedCount === 0) {
-         console.log(`⚠️  Chunk completo de duplicados - considerando detener proceso`);
+       for (let i = 0; i < records.length; i += MAX_ROWS_PER_INSERT) {
+         const slice = records.slice(i, i + MAX_ROWS_PER_INSERT);
+         if (slice.length === 0) continue;
+
+         const result = await queryRunner.manager
+           .createQueryBuilder()
+           .insert()
+           .into(EntityClass)
+           .values(slice)
+           .orIgnore()
+           .execute();
+
+         // PostgreSQL devuelve affectedRows en result.raw
+         const actuallyInserted = result.raw?.affectedRows || result.identifiers.length;
+         insertedCount += actuallyInserted;
        }
+       
+       // COMMIT final para todo el chunk
+       await queryRunner.commitTransaction();
+       
+     } catch (err) {
+       // ROLLBACK en caso de error
+       await queryRunner.rollbackTransaction();
+       console.error(`⚠️ Error en chunk de ${entity}: ${err.message}`);
+       throw err;
+     } finally {
+       await queryRunner.release();
      }
-     
+  
      return insertedCount;
   }
   
