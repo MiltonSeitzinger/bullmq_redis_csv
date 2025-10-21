@@ -4,10 +4,11 @@ import { MoviesController } from './movies.controller';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { Movie } from './entities/movie.entity';
 import { BullmqModule } from 'src/bullmq/bullmq.module';
+import { MovieEtlEntity } from './entities/movie.etl.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Movie]),
+    TypeOrmModule.forFeature([Movie, MovieEtlEntity]),
     BullmqModule,
   ],
   controllers: [MoviesController],

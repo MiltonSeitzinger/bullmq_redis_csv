@@ -14,7 +14,6 @@ import { Director } from 'src/directors/entities/director.entity';
 import { Actor } from 'src/actors/entities/actor.entity';
 
 @Entity('movie')
-@Unique(['title', 'release_year'])
 @Index('idx_movie_title_year', ['title', 'release_year'])
 @Index('idx_movie_title', ['title'])
 export class Movie {

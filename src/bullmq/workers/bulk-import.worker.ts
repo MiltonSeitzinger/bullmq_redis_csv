@@ -1,19 +1,24 @@
 import { Worker } from 'bullmq';
 import { Injectable, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DataSource } from 'typeorm';
+import { DataSource, QueryFailedError } from 'typeorm';
 import { CsvReaderService } from '../../csv/services/csv-reader.service';
 import { ImportEntity } from '../enum/entity.enum';
 import { Genre } from 'src/genre/entities/genre.entity';
-import { QueryFailedError } from 'typeorm';
 import { Country } from 'src/countries/entities/country.entity';
 import { Actor } from 'src/actors/entities/actor.entity';
 import { Director } from 'src/directors/entities/director.entity';
-import { Movie } from 'src/movies/entities/movie.entity';
-import IORedis from 'ioredis';
+import { MovieEtlEntity } from 'src/movies/entities/movie.etl.entity';
 
 @Injectable()
 export class BulkImportWorker implements OnModuleInit {
+  private cache = {
+    country: new Map<number, Country>(),
+    genre: new Map<number, Genre>(),
+    director: new Map<number, Director>(),
+    actor: new Map<number, Actor>(),
+  };
+
   constructor(
     private readonly configService: ConfigService,
     private readonly dataSource: DataSource,
@@ -26,16 +31,30 @@ export class BulkImportWorker implements OnModuleInit {
       port: this.configService.get('REDIS_PORT'),
     };
 
-    // Worker escucha la cola 'csv-imports'
+    // ✅ Precargar las entidades base en memoria
+    const [countries, genres, directors, actors] = await Promise.all([
+      this.dataSource.getRepository(Country).find(),
+      this.dataSource.getRepository(Genre).find(),
+      this.dataSource.getRepository(Director).find(),
+      this.dataSource.getRepository(Actor).find(),
+    ]);
+
+    this.cache.country = new Map(countries.map((c) => [c.id, c]));
+    this.cache.genre = new Map(genres.map((g) => [g.id, g]));
+    this.cache.director = new Map(directors.map((d) => [d.id, d]));
+    this.cache.actor = new Map(actors.map((a) => [a.id, a]));
+
+    console.log(`✅ Cache precargada:
+      Countries: ${this.cache.country.size}
+      Genres: ${this.cache.genre.size}
+      Directors: ${this.cache.director.size}
+      Actors: ${this.cache.actor.size}`);
+
+    // 🚀 Crear worker BullMQ
     new Worker(
       'csv-imports',
-      async (job) => {
-        return await this.processBulkImport(job);
-      },
-      {
-        connection,
-        concurrency: 5,
-      },
+      async (job) => await this.processBulkImport(job),
+      { connection, concurrency: 5 },
     );
 
     console.log('✅ Bulk Import Worker iniciado (escuchando: csv-imports)');
@@ -48,44 +67,30 @@ export class BulkImportWorker implements OnModuleInit {
     await job.updateProgress(0);
 
     try {
-      // 1. Leer chunk del CSV
-      const records = await this.csvReader.readChunkFromFile(filePath, startLine, chunkSize);      
+      // 1️⃣ Leer chunk CSV
+      const records = await this.csvReader.readChunkFromFile(filePath, startLine, chunkSize);
+      if (!records.length)
+        return { success: true, message: 'Chunk vacío', recordsProcessed: 0 };
+
       await job.updateProgress(33);
 
-      if (records.length === 0) {
-        return {
-          success: true,
-          entity,
-          chunkIndex,
-          recordsProcessed: 0,
-          recordsInserted: 0,
-          message: 'Chunk vacío',
-        };
-      }
-
-      // 2. Transformar datos
+      // 2️⃣ Transformar datos
       const entities = this.transformRecords(entity, records);
-      
-      // Filtrar registros inválidos (sin datos obligatorios)
-      const validEntities = entities.filter((e) => {
-        if (entity === ImportEntity.MOVIE) {
-          return e.title && e.release_year && e.release_date && 
-                 e.country_id && e.genre_id && e.director_id && e.actor_id;
-        }
-        return e.name; // Para otras entidades
-      });
+      const validEntities = entities.filter((e) =>
+        entity === ImportEntity.MOVIE
+          ? e.title && e.release_year && e.country_id && e.genre_id
+          : e.name,
+      );
 
-      
       await job.updateProgress(66);
 
-      // 3. Bulk insert en DB
+      // 3️⃣ Insert masivo
       const inserted = await this.bulkInsert(entity, validEntities);
-      await job.updateProgress(100);
 
-      // Calcular y mostrar progreso
-      const overallProgress = Math.round(((chunkIndex + 1) / totalChunks) * 100);
-      this.renderProgressBar(overallProgress, chunkIndex + 1, totalChunks, entity);
-      
+      // 4️⃣ Progreso visual
+      const progress = Math.round(((chunkIndex + 1) / totalChunks) * 100);
+      this.renderProgressBar(progress, chunkIndex + 1, totalChunks, entity);
+      await job.updateProgress(100);
 
       return {
         success: true,
@@ -95,80 +100,64 @@ export class BulkImportWorker implements OnModuleInit {
         recordsInserted: inserted,
       };
     } catch (error) {
-      console.error(
-        `❌ Error procesando chunk ${chunkIndex} de ${entity}:`,
-        error.message,
-      );
+      console.error(`❌ Error procesando chunk ${chunkIndex} de ${entity}:`, error.message);
       throw error;
     }
   }
 
   /**
-   * Transforma registros CSV en entidades
+   * 🔄 Transforma registros CSV en objetos insertables
    */
   private transformRecords(entity: ImportEntity, records: any[]): any[] {
     switch (entity) {
-      case ImportEntity.GENRE:
-        return records.map((r) => ({
-          name: r.name?.trim(),
-        }));
       case ImportEntity.COUNTRY:
-        return records.map((r) => ({
-          name: r.name?.trim(),
-        }));
-
       case ImportEntity.ACTOR:
-        return records.map((r) => ({
-          name: r.name?.trim(),
-        }));
       case ImportEntity.DIRECTOR:
-        return records.map((r) => ({
-          name: r.name?.trim(),
-        }));
+      case ImportEntity.GENRE:
+        return records.map((r) => ({ name: r.name?.trim() }));
+
       case ImportEntity.MOVIE:
         return records.map((r) => {
-          // Parsear fecha (formato: dd-mm-yyyy a yyyy-mm-dd)
-          let release_date = null;
-          if (r.release_date && r.release_date.trim()) {
+          // dd-mm-yyyy → Date
+          let release_date: Date | null = null;
+          if (r.release_date?.trim()) {
             const [day, month, year] = r.release_date.trim().split('-');
             release_date = new Date(`${year}-${month}-${day}`);
           }
 
           return {
-            title: r.title?.trim() || '',
+            title: r.title?.trim() ?? '',
             release_year: parseInt(r.release_year) || null,
-            release_date: release_date,
-            country_id: parseInt(r.country_id) || null,
-            genre_id: parseInt(r.genre_id) || null,
-            director_id: parseInt(r.director_id) || null,
-            actor_id: parseInt(r.actor_id) || null,
-            budget_usd: r.budget_usd ? parseFloat(r.budget_usd) : null,
-            us_box_office_usd: r.us_box_office_usd ? parseFloat(r.us_box_office_usd) : null,
-            global_box_office_usd: r.global_box_office_usd ? parseFloat(r.global_box_office_usd) : null,
-            opening_day_sales_usd: r.opening_day_sales_usd ? parseFloat(r.opening_day_sales_usd) : null,
-            one_week_sales_usd: r.one_week_sales_usd ? parseFloat(r.one_week_sales_usd) : null,
-            imdb_rating: r.imdb_rating ? parseFloat(r.imdb_rating) : null,
-            rotten_tomatoes_score: r.rotten_tomatoes_score ? parseInt(r.rotten_tomatoes_score) : null,
+            release_date,
+            country_id: this.cache.country.get(+r.country_id)?.id ?? null,
+            genre_id: this.cache.genre.get(+r.genre_id)?.id ?? null,
+            director_id: this.cache.director.get(+r.director_id)?.id ?? null,
+            actor_id: this.cache.actor.get(+r.actor_id)?.id ?? null,
+            budget_usd: r.budget_usd ? +r.budget_usd : null,
+            us_box_office_usd: r.us_box_office_usd ? +r.us_box_office_usd : null,
+            global_box_office_usd: r.global_box_office_usd ? +r.global_box_office_usd : null,
+            opening_day_sales_usd: r.opening_day_sales_usd ? +r.opening_day_sales_usd : null,
+            one_week_sales_usd: r.one_week_sales_usd ? +r.one_week_sales_usd : null,
+            imdb_rating: r.imdb_rating ? +r.imdb_rating : null,
+            rotten_tomatoes_score: r.rotten_tomatoes_score ? +r.rotten_tomatoes_score : null,
           };
         });
+
       default:
         throw new Error(`Unknown entity: ${entity}`);
     }
   }
 
   /**
-   * Bulk insert optimizado con TypeORM
+   * 💾 Inserción masiva con transacción
    */
   private async bulkInsert(entity: ImportEntity, records: any[]): Promise<number> {
-     const MAX_ROWS_PER_INSERT = 20000; // Aumentar tamaño de sub-lote
+    const MAX_ROWS_PER_INSERT = 4000;
     let insertedCount = 0;
   
-    // 🔹 Determinar clase de entidad
-    let EntityClass;
+    // 🔹 Determinar la entidad correcta
+    let EntityClass: any;
     switch (entity) {
-      case ImportEntity.GENRE:
-        EntityClass = Genre;
-        break;
       case ImportEntity.COUNTRY:
         EntityClass = Country;
         break;
@@ -178,67 +167,52 @@ export class BulkImportWorker implements OnModuleInit {
       case ImportEntity.DIRECTOR:
         EntityClass = Director;
         break;
+      case ImportEntity.GENRE:
+        EntityClass = Genre;
+        break;
       case ImportEntity.MOVIE:
-        EntityClass = Movie;
+        EntityClass = MovieEtlEntity; // ⚡ entidad sin relaciones
         break;
       default:
         throw new Error(`Unknown entity: ${entity}`);
     }
-     
-     // 🚀 Un solo QueryRunner para todo el chunk (más eficiente)
-     const queryRunner = this.dataSource.createQueryRunner();
-     await queryRunner.connect();
-     
-     try {
-       // Iniciar transacción para todo el chunk
-       await queryRunner.startTransaction();
-       
-       for (let i = 0; i < records.length; i += MAX_ROWS_PER_INSERT) {
-         const slice = records.slice(i, i + MAX_ROWS_PER_INSERT);
-         if (slice.length === 0) continue;
-
-         const result = await queryRunner.manager
-           .createQueryBuilder()
-           .insert()
-           .into(EntityClass)
-           .values(slice)
-           .orIgnore()
-           .execute();
-
-         // PostgreSQL devuelve affectedRows en result.raw
-         const actuallyInserted = result.raw?.affectedRows || result.identifiers.length;
-         insertedCount += actuallyInserted;
-       }
-       
-       // COMMIT final para todo el chunk
-       await queryRunner.commitTransaction();
-       
-     } catch (err) {
-       // ROLLBACK en caso de error
-       await queryRunner.rollbackTransaction();
-       console.error(`⚠️ Error en chunk de ${entity}: ${err.message}`);
-       throw err;
-     } finally {
-       await queryRunner.release();
-     }
   
-     return insertedCount;
+    // 🚀 Sin transacción manual → modo autocommit
+    for (let i = 0; i < records.length; i += MAX_ROWS_PER_INSERT) {
+      const slice = records.slice(i, i + MAX_ROWS_PER_INSERT);
+      if (!slice.length) continue;
+  
+      try {
+        const result = await this.dataSource
+          .createQueryBuilder()
+          .insert()
+          .into(EntityClass)
+          .values(slice)
+          .orIgnore()
+          .execute();
+  
+        insertedCount += result.identifiers.length;
+      } catch (err) {
+        console.warn(`⚠️ Error SQL en lote ${i / MAX_ROWS_PER_INSERT + 1}: ${err.message}`);
+        // No se aborta todo el proceso, solo salta el lote problemático
+      }
+    }
+  
+    return insertedCount;
   }
-  
   
 
   /**
-   * Renderiza barra de progreso en consola
+   * 🧭 Barra de progreso visual
    */
   private renderProgressBar(percent: number, current: number, total: number, entity: string) {
     const totalBars = 30;
     const filledBars = Math.round((percent / 100) * totalBars);
     const emptyBars = totalBars - filledBars;
-
     const bar = '█'.repeat(filledBars) + '░'.repeat(emptyBars);
 
     process.stdout.clearLine(0);
     process.stdout.cursorTo(0);
-    process.stdout.write(`📊 [${bar}] ${percent}%`);
-    }
+    process.stdout.write(`📊 [${bar}] ${percent}% - ${entity}`);
+  }
 }
