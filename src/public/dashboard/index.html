@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>📊 ETL Dashboard - BullMQ / Nest</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0d1117; --panel: #161b22; --text: #e6edf3; --accent: #58a6ff;
+      --ok: #2ea043; --warn: #d29922; --err: #ff7b72;
+    }
+    body { background: var(--bg); color: var(--text); font-family: system-ui; margin: 0; padding: 20px; }
+    h1 { color: var(--accent); margin-bottom: 6px; }
+    .grid { display: grid; gap: 16px; grid-template-columns: repeat(12, 1fr); }
+    .card { background: var(--panel); border-radius: 12px; padding: 16px; }
+    .span-12 { grid-column: span 12; }
+    .span-6 { grid-column: span 6; }
+    .kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; }
+    .kpi { background: #0f1720; border: 1px solid #1f2a36; border-radius: 10px; padding: 10px; }
+    .v { font-size: 22px; font-weight: bold; }
+    .progress { height: 18px; background: #10151c; border-radius: 10px; overflow: hidden; }
+    .bar { height: 100%; width: 0%; background: linear-gradient(90deg, #238636, #2ea043); transition: width .3s; }
+    .eta-bar { background: linear-gradient(90deg, #d29922, #f9c74f); }
+    .legend { font-size: 12px; color: #9aa4ab; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="grid">
+    <div class="card span-12">
+      <h1>📦 ETL Dashboard — BullMQ / Nest</h1>
+      <div class="kpis">
+        <div class="kpi"><h3>Progreso</h3><div class="v" id="kpi-progress">0%</div><div class="progress"><div class="bar" id="progress-bar"></div></div><div class="legend" id="kpi-chunks">0/0 chunks</div></div>
+        <div class="kpi"><h3>Insertados</h3><div class="v" id="kpi-inserted">0</div><div class="legend">Último chunk</div></div>
+        <div class="kpi"><h3>RPS</h3><div class="v" id="kpi-rps">0</div><div class="legend">Registros/seg</div></div>
+        <div class="kpi"><h3>Duración Chunk</h3><div class="v" id="kpi-chunk-dur">0.0s</div><div class="legend">Promedio</div></div>
+        <div class="kpi"><h3>Tiempo restante</h3><div class="v" id="kpi-eta">—</div><div class="progress"><div class="bar eta-bar" id="eta-bar"></div></div></div>
+        <div class="kpi"><h3>Finaliza aprox.</h3><div class="v" id="kpi-eta-finish">—</div><div class="legend" id="kpi-eta-abs">—</div></div>
+        <div class="kpi">
+          <h3>🕓 Hora de finalización</h3>
+          <div class="v"><span id="kpi-endtime">—</span></div>
+          <div class="legend">hora real de fin</div>
+        </div>
+      </div>
+    </div>
+    <div class="card span-6"><h3>📈 Registros/seg (RPS)</h3><canvas id="chart-rps"></canvas></div>
+    <div class="card span-6"><h3>🧠 CPU % y RAM</h3><canvas id="chart-sys"></canvas></div>
+    <div class="card span-6"><h3>📉 Load Average</h3><canvas id="chart-load"></canvas></div>
+    <div class="card span-6"><h3>💾 Disco (MB/s)</h3><canvas id="chart-disk"></canvas></div>
+  </div>
+  <script>
+    const socket = io('http://localhost:5415', { transports: ['websocket'] });
+  
+    const el = (id) => document.getElementById(id);
+    const pb = el('progress-bar'), etaBar = el('eta-bar');
+    const kp = {
+      progress: el('kpi-progress'),
+      chunks: el('kpi-chunks'),
+      inserted: el('kpi-inserted'),
+      rps: el('kpi-rps'),
+      dur: el('kpi-chunk-dur'),
+      eta: el('kpi-eta'),
+      etaFinish: el('kpi-eta-finish'),
+      etaAbs: el('kpi-eta-abs')
+    };
+  
+    // === Chart setup ===
+    const timeFmt = () => new Date().toLocaleTimeString();
+    const chartRps = new Chart(el('chart-rps'), {
+      type: 'line',
+      data: { labels: [], datasets: [{ label: 'RPS', data: [], tension: 0.25 }] },
+      options: { responsive: true, animation: false, scales: { y: { beginAtZero: true } } }
+    });
+    const chartSys = new Chart(el('chart-sys'), {
+      type: 'line',
+      data: { labels: [], datasets: [
+        { label: 'CPU %', data: [] },
+        { label: 'RAM MB', data: [] },
+        { label: 'Heap MB', data: [] },
+      ]},
+      options: { responsive: true, animation: false }
+    });
+    const chartLoad = new Chart(el('chart-load'), {
+      type: 'line',
+      data: { labels: [], datasets: [
+        { label: '1m', data: [] }, { label: '5m', data: [] }, { label: '15m', data: [] }
+      ]},
+      options: { responsive: true, animation: false }
+    });
+    const chartDisk = new Chart(el('chart-disk'), {
+      type: 'line',
+      data: { labels: [], datasets: [
+        { label: 'Read MB/s', data: [] }, { label: 'Write MB/s', data: [] }
+      ]},
+      options: { responsive: true, animation: false }
+    });
+  
+    function updateChart(chart, values) {
+      const ts = timeFmt();
+      chart.data.labels.push(ts);
+      chart.data.datasets.forEach((d, i) => d.data.push(values[i] || 0));
+      if (chart.data.labels.length > 100) {
+        chart.data.labels.shift();
+        chart.data.datasets.forEach(d => d.data.shift());
+      }
+      chart.update('none');
+    }
+  
+    // === RPS helpers ===
+    let lastInsertedAt = Date.now();
+    const rpsWindow = [];
+    const rpsAvg = () => {
+      const now = Date.now();
+      while (rpsWindow.length && now - rpsWindow[0].t > 60000) rpsWindow.shift();
+      if (!rpsWindow.length) return 0;
+      const total = rpsWindow.reduce((a, b) => a + b.v, 0);
+      return Math.round((total / rpsWindow.length) * 10) / 10;
+    };
+  
+    let durations = [];
+    socket.on('progress', (data) => {
+      const { percent, currentChunk, totalChunks, inserted, duration } = data;
+  
+      kp.progress.textContent = percent + '%';
+      kp.chunks.textContent = `${currentChunk}/${totalChunks}`;
+      kp.inserted.textContent = inserted?.toLocaleString() || 0;
+      pb.style.width = percent + '%';
+  
+      // Duración y ETA
+      if (duration) {
+        durations.push(duration);
+        if (durations.length > 10) durations.shift();
+  
+        const avgDur = durations.reduce((a, b) => a + b, 0) / durations.length;
+        kp.dur.textContent = avgDur.toFixed(2) + 's';
+  
+        const remaining = Math.max(0, totalChunks - currentChunk);
+        const etaSec = avgDur * remaining;
+        const h = Math.floor(etaSec / 3600);
+        const m = Math.floor((etaSec % 3600) / 60);
+        const s = Math.floor(etaSec % 60);
+        kp.eta.textContent = `${h}h ${m}m ${s}s`;
+        etaBar.style.width = percent + '%';
+        const finish = new Date(Date.now() + etaSec * 1000);
+        kp.etaFinish.textContent = finish.toLocaleTimeString();
+        kp.etaAbs.textContent = `faltan ${(etaSec / 60).toFixed(1)} min`;
+      }
+  
+      // 💡 Cálculo de RPS (registros/segundo)
+      if (typeof inserted === 'number' && inserted > 0 && duration > 0) {
+        const rps = inserted / duration;
+        const now = Date.now();
+        rpsWindow.push({ t: now, v: rps });
+        const avg = rpsAvg();
+        kp.rps.textContent = avg.toFixed(1);
+        updateChart(chartRps, [avg]);
+        lastInsertedAt = now;
+      }
+      if (percent === 100) {
+        const finishDate = new Date();
+        const finishTime = finishDate.toLocaleTimeString('es-AR', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit'
+        });
+
+        const endEl = document.getElementById('kpi-endtime');
+        endEl.textContent = finishTime;
+        endEl.style.color = 'var(--ok)';
+
+        // Además, mostrar en consola y log visual
+        console.log(`✅ Procesamiento finalizado a las ${finishTime}`);
+      } 
+    });
+  
+    socket.on('sys', (m) => {
+      updateChart(chartSys, [m.cpu || 0, m.rssMB || 0, m.heapMB || 0]);
+      updateChart(chartLoad, m.load || [0, 0, 0]);
+      updateChart(chartDisk, [m.diskReadMBs || 0, m.diskWriteMBs || 0]);
+    });
+  </script>
+  
+</body>
+</html>

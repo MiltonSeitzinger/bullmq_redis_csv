@@ -9,6 +9,8 @@ import { Country } from 'src/countries/entities/country.entity';
 import { Actor } from 'src/actors/entities/actor.entity';
 import { Director } from 'src/directors/entities/director.entity';
 import { MovieEtlEntity } from 'src/movies/entities/movie.etl.entity';
+import { MonitoringService } from 'src/metrics/monitoring.service';
+import { MonitorGateway } from 'src/metrics/monitor.gateway';
 
 @Injectable()
 export class BulkImportWorker implements OnModuleInit {
@@ -23,6 +25,8 @@ export class BulkImportWorker implements OnModuleInit {
     private readonly configService: ConfigService,
     private readonly dataSource: DataSource,
     private readonly csvReader: CsvReaderService,
+    private readonly monitoringService: MonitoringService,
+    private readonly monitorGateway: MonitorGateway,
   ) {}
 
   async onModuleInit() {
@@ -63,17 +67,20 @@ export class BulkImportWorker implements OnModuleInit {
   private async processBulkImport(job: any) {
     const { filePath, entity, chunk, chunkSize } = job.data;
     const { chunkIndex, startLine, endLine, totalChunks } = chunk;
-
+  
+    // ⏱️ Métrica de tiempo de ejecución
+    const start = Date.now();
     await job.updateProgress(0);
-
+  
     try {
       // 1️⃣ Leer chunk CSV
       const records = await this.csvReader.readChunkFromFile(filePath, startLine, chunkSize);
-      if (!records.length)
+      if (!records.length) {
         return { success: true, message: 'Chunk vacío', recordsProcessed: 0 };
-
+      }
+  
       await job.updateProgress(33);
-
+  
       // 2️⃣ Transformar datos
       const entities = this.transformRecords(entity, records);
       const validEntities = entities.filter((e) =>
@@ -81,29 +88,51 @@ export class BulkImportWorker implements OnModuleInit {
           ? e.title && e.release_year && e.country_id && e.genre_id
           : e.name,
       );
-
+  
       await job.updateProgress(66);
-
-      // 3️⃣ Insert masivo
+  
+      // 3️⃣ Inserción masiva
       const inserted = await this.bulkInsert(entity, validEntities);
-
-      // 4️⃣ Progreso visual
-      const progress = Math.round(((chunkIndex + 1) / totalChunks) * 100);
-      this.renderProgressBar(progress, chunkIndex + 1, totalChunks, entity);
+  
+      // 4️⃣ Actualizar métricas Prometheus
+      const elapsedSeconds = (Date.now() - start) / 1000;
+      this.monitoringService.processedRecords.inc(inserted);
+      this.monitoringService.chunkDuration.observe(elapsedSeconds);
+  
+      // 5️⃣ Emitir progreso a WebSocket
+      const percent = Math.round(((chunkIndex + 1) / totalChunks) * 100);
+      this.monitorGateway.emitProgress({
+        percent,
+        currentChunk: chunkIndex + 1,
+        totalChunks,
+        inserted,
+      });
+  
+      // 6️⃣ Actualizar progreso en BullMQ y consola
       await job.updateProgress(100);
-
+      this.renderProgressBar(percent, chunkIndex + 1, totalChunks, entity);
+      this.monitorGateway.emitProgress({
+        percent: Math.round(((chunkIndex + 1) / totalChunks) * 100),
+        currentChunk: chunkIndex + 1,
+        totalChunks,
+        inserted: validEntities.length, // o records.length, como prefieras
+        duration: (Date.now() - start) / 1000,
+      });
+  
       return {
         success: true,
         entity,
         chunkIndex,
         recordsProcessed: records.length,
         recordsInserted: inserted,
+        duration: elapsedSeconds,
       };
     } catch (error) {
       console.error(`❌ Error procesando chunk ${chunkIndex} de ${entity}:`, error.message);
       throw error;
     }
   }
+  
 
   /**
    * 🔄 Transforma registros CSV en objetos insertables

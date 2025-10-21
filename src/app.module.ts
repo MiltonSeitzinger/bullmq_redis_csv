@@ -11,6 +11,7 @@ import { CountriesModule } from './countries/countries.module';
 import { ActorsModule } from './actors/actors.module';
 import { DirectorsModule } from './directors/directors.module';
 import { MoviesModule } from './movies/movies.module';
+import { MonitoringModule } from './metrics/monitoring.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { MoviesModule } from './movies/movies.module';
     ActorsModule,
     DirectorsModule,
     MoviesModule,
+    MonitoringModule
   ],
 })
 export class AppModule {}

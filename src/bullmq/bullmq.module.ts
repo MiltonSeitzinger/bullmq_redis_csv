@@ -13,6 +13,8 @@ import { Director } from 'src/directors/entities/director.entity';
 import { DirectorWorker } from './workers/director.worker';
 import { Movie } from 'src/movies/entities/movie.entity';
 import { MovieWorker } from './workers/movie.worker';
+import { MonitoringService } from 'src/metrics/monitoring.service';
+import { MonitorGateway } from 'src/metrics/monitor.gateway';
 
 @Module({
   imports: [
@@ -20,6 +22,8 @@ import { MovieWorker } from './workers/movie.worker';
     CsvModule,
   ],
   providers: [
+    MonitoringService,
+    MonitorGateway,
     BullmqProvider,
     BulkImportWorker,
     GenreWorker,
