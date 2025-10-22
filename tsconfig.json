@@ -12,10 +12,20 @@
     "baseUrl": "./",
     "incremental": true,
     "skipLibCheck": true,
-    "strictNullChecks": false,
-    "noImplicitAny": false,
-    "strictBindCallApply": false,
-    "forceConsistentCasingInFileNames": false,
-    "noFallthroughCasesInSwitch": false
+    // 🔥 CONFIGURACIÓN SÚPER ESTRICTA
+    "strict": true, // Habilita todas las opciones estrictas
+    "strictNullChecks": true, // ✅ Habilita verificación estricta de null/undefined
+    "noImplicitAny": true, // ✅ Prohíbe tipos 'any' implícitos
+    "strictBindCallApply": true, // ✅ Verificación estricta de bind/call/apply
+    "forceConsistentCasingInFileNames": true, // ✅ Consistencia en nombres de archivos
+    "noFallthroughCasesInSwitch": true, // ✅ Prohíbe fallthrough en switch
+    "noImplicitReturns": true, // ✅ Todas las rutas deben retornar valor
+    "noUnusedLocals": true, // ✅ Detecta variables locales no usadas
+    "noUnusedParameters": true, // ✅ Detecta parámetros no usados
+    "exactOptionalPropertyTypes": true, // ✅ Tipos exactos para propiedades opcionales
+    "noImplicitOverride": true, // ✅ Requiere 'override' explícito
+    "noPropertyAccessFromIndexSignature": true, // ✅ Acceso estricto a propiedades
+    "noUncheckedIndexedAccess": true, // ✅ Acceso seguro a arrays/objetos
+    "strictPropertyInitialization": false // ✅ Permite propiedades sin inicializar (TypeORM)
   }
 }

@@ -5,101 +5,97 @@ import { ChunkInfo } from '../interfaces/chunk-info.interface';
 
 @Injectable()
 export class CsvReaderService {
+	async countLinesFromFile(filePath: string): Promise<number> {
+		return new Promise((resolve, reject) => {
+			let lines = 0;
+			const stream = fs.createReadStream(filePath, { encoding: 'utf8' });
 
-  async countLinesFromFile(filePath: string): Promise<number> {
-    return new Promise((resolve, reject) => {
-      let lines = 0;
-      const stream = fs.createReadStream(filePath, { encoding: 'utf8' });
+			stream.on('data', (chunk) => {
+				for (let i = 0; i < chunk.length; i++) {
+					if (chunk[i] === '\n') lines++;
+				}
+			});
 
-      stream.on('data', (chunk) => {
-        for (let i = 0; i < chunk.length; i++) {
-          if (chunk[i] === '\n') lines++;
-        }
-      });
+			stream.on('end', () => {
+				resolve(lines - 1);
+			});
+			stream.on('error', reject);
+		});
+	}
 
-      stream.on('end', () => resolve(lines - 1));
-      stream.on('error', reject);
-    });
-  }
+	async readChunkFromFile<T>(filePath: string, startLine: number, chunkSize: number): Promise<T[]> {
+		return new Promise((resolve, reject) => {
+			const results: T[] = [];
+			let currentLine = 0;
+			const endLine = startLine + chunkSize;
 
+			const stream = fs.createReadStream(filePath).pipe(parse({ columns: true, skip_empty_lines: true }));
 
-  async readChunkFromFile<T>(
-    filePath: string,
-    startLine: number,
-    chunkSize: number,
-  ): Promise<T[]> {
-    return new Promise((resolve, reject) => {
-      const results: T[] = [];
-      let currentLine = 0;
-      const endLine = startLine + chunkSize;
+			stream.on('data', (row) => {
+				currentLine++;
 
-      const stream = fs
-        .createReadStream(filePath)
-        .pipe(parse({ columns: true, skip_empty_lines: true }));
+				// Saltar hasta llegar al startLine
+				if (currentLine <= startLine) {
+					return;
+				}
 
-      stream.on('data', (row) => {
-        currentLine++;
+				// Leer el chunk
+				if (currentLine > startLine && currentLine <= endLine) {
+					results.push(row as T);
+				}
 
-        // Saltar hasta llegar al startLine
-        if (currentLine <= startLine) {
-          return;
-        }
+				// Detener cuando se complete el chunk
+				if (currentLine > endLine) {
+					stream.destroy();
+				}
+			});
 
-        // Leer el chunk
-        if (currentLine > startLine && currentLine <= endLine) {
-          results.push(row as T);
-        }
+			stream.on('end', () => {
+				resolve(results);
+			});
+			stream.on('error', reject);
+			stream.on('close', () => {
+				if (results.length > 0) {
+					resolve(results);
+				}
+			});
+		});
+	}
 
-        // Detener cuando se complete el chunk
-        if (currentLine > endLine) {
-          stream.destroy();
-        }
-      });
+	/**
+	 * Calcula información de chunks para un archivo
+	 */
+	async getChunkInfo(filePath: string, chunkSize: number): Promise<ChunkInfo[]> {
+		const totalLines = await this.countLinesFromFile(filePath);
+		const totalChunks = Math.ceil(totalLines / chunkSize);
 
-      stream.on('end', () => resolve(results));
-      stream.on('error', reject);
-      stream.on('close', () => {
-        if (results.length > 0) {
-          resolve(results);
-        }
-      });
-    });
-  }
+		const chunks: ChunkInfo[] = [];
 
-  /**
-   * Calcula información de chunks para un archivo
-   */
-  async getChunkInfo(filePath: string, chunkSize: number): Promise<ChunkInfo[]> {
-    const totalLines = await this.countLinesFromFile(filePath);
-    const totalChunks = Math.ceil(totalLines / chunkSize);
+		for (let i = 0; i < totalChunks; i++) {
+			chunks.push({
+				chunkIndex: i,
+				startLine: i * chunkSize,
+				endLine: Math.min((i + 1) * chunkSize, totalLines),
+				totalChunks
+			});
+		}
 
-    const chunks: ChunkInfo[] = [];
+		return chunks;
+	}
 
-    for (let i = 0; i < totalChunks; i++) {
-      chunks.push({
-        chunkIndex: i,
-        startLine: i * chunkSize,
-        endLine: Math.min((i + 1) * chunkSize, totalLines),
-        totalChunks,
-      });
-    }
+	/**
+	 * Verifica si un archivo existe
+	 */
+	fileExists(filePath: string): boolean {
+		return fs.existsSync(filePath);
+	}
 
-    return chunks;
-  }
-
-  /**
-   * Verifica si un archivo existe
-   */
-  fileExists(filePath: string): boolean {
-    return fs.existsSync(filePath);
-  }
-
-  /**
-   * Elimina un archivo
-   */
-  deleteFile(filePath: string): void {
-    if (this.fileExists(filePath)) {
-      fs.unlinkSync(filePath);
-    }
-  }
+	/**
+	 * Elimina un archivo
+	 */
+	deleteFile(filePath: string): void {
+		if (this.fileExists(filePath)) {
+			fs.unlinkSync(filePath);
+		}
+	}
 }

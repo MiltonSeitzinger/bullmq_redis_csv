@@ -1,31 +1,26 @@
-import { ConfigService } from '@nestjs/config';
-import { DataSourceOptions } from 'typeorm';
+import type { ConfigService } from '@nestjs/config';
+import type { DataSourceOptions } from 'typeorm';
 
 type SupportedDbType = 'postgres';
 
-export const getTypeOrmConfig = async (
-  configService?: ConfigService,
-): Promise<DataSourceOptions> => {
-  const get = (key: string): string =>
-    configService
-      ? configService.getOrThrow<string>(key)
-      : (process.env[key] as string);
+export const getTypeOrmConfig = async (configService?: ConfigService): Promise<DataSourceOptions> => {
+	const get = (key: string): string => (configService ? configService.getOrThrow<string>(key) : (process.env[key] as string));
 
-  const dbType = get('DATABASE_TYPE') as SupportedDbType;
+	const dbType = get('DATABASE_TYPE') as SupportedDbType;
 
-  return {
-    type: 'postgres',
-    host: get('DATABASE_HOST'),
-    port: Number(get('DATABASE_PORT')),
-    username: get('DATABASE_USERNAME'),
-    password: get('DATABASE_PASSWORD'),
-    database: get('DATABASE_DATABASE'),
-    entities: [__dirname + '/../**/*.entity{.ts,.js}'],
-    synchronize: get('SCOPE') === 'development', 
-    logging: false,
-    extra: {
-      max: 20, 
-      min: 5,
-    },
-  };
+	return {
+		type: 'postgres',
+		host: get('DATABASE_HOST'),
+		port: Number(get('DATABASE_PORT')),
+		username: get('DATABASE_USERNAME'),
+		password: get('DATABASE_PASSWORD'),
+		database: get('DATABASE_DATABASE'),
+		entities: [__dirname + '/../**/*.entity{.ts,.js}'],
+		synchronize: get('SCOPE') === 'development',
+		logging: false,
+		extra: {
+			max: 20,
+			min: 5
+		}
+	};
 };

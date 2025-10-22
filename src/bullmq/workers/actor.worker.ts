@@ -1,48 +1,52 @@
-import { Worker } from 'bullmq';
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
+import { Job, RedisOptions, Worker } from 'bullmq';
 import { Repository } from 'typeorm';
 
-import { Actor } from 'src/actors/entities/actor.entity';
 import { CreateActorDto } from 'src/actors/dto/create-actor.dto';
+import { Actor } from 'src/actors/entities/actor.entity';
+import { BULLMQ_WORKER_OPTIONS } from '../const/bull.const';
 
 @Injectable()
 export class ActorWorker implements OnModuleInit {
-  constructor(
-    private readonly configService: ConfigService,
-    @InjectRepository(Actor)
-    private readonly actorRepository: Repository<Actor>,
-  ) {}
+	constructor(
+		private readonly configService: ConfigService,
+		@InjectRepository(Actor)
+		private readonly actorRepository: Repository<Actor>,
+		private readonly logger: Logger
+	) {
+		this.logger = new Logger(ActorWorker.name);
+	}
 
-  async onModuleInit() {
-    const connection = {
-      host: this.configService.get('REDIS_HOST'),
-      port: this.configService.get('REDIS_PORT'),
-    };
+	onModuleInit(): void {
+		const connection = {
+			host: this.configService.get<string>('REDIS_HOST'),
+			port: this.configService.get<number>('REDIS_PORT')
+		};
 
-    new Worker(
-      'actor-operations',
-      async (job) => {
-        console.log(`� Procesando job de actor: ${job.name} (ID: ${job.id})`);
-        this.createActors(job.data);
-        return { message: 'Procesado en bulk-import.worker' };
-      },
-      { connection, concurrency: 5 },
-    );
+		new Worker(
+			BULLMQ_WORKER_OPTIONS.actor,
+			async (job: Job<CreateActorDto[]>) => {
+				this.logger.log(`🔍 Procesando job de actor: ${job.name} (ID: ${job.id})`);
+				await this.createActors(job.data);
+				return { message: 'Procesado en actor.worker' };
+			},
+			{ connection: connection as unknown as RedisOptions, concurrency: 5 }
+		);
 
-    console.log('✅ Country Worker iniciado');
-  }
+		this.logger.log('✅ Country Worker iniciado');
+	}
 
-  private async createActors(data: CreateActorDto[]): Promise<Actor[]> {
-    try {
-      const actors = data.map((a) => this.actorRepository.create(a));
-      const saved = await this.actorRepository.save(actors);
-      console.log(`✅ Actors creados: ${saved.map((a) => a.name).join(', ')}`);
-      return saved;
-    } catch (error) {
-      console.error(`❌ Error creando actors:`, error);
-      throw error;
-    }
-  }
+	private async createActors(data: CreateActorDto[]): Promise<Actor[]> {
+		try {
+			const actors = data.map((a) => this.actorRepository.create(a));
+			const saved = await this.actorRepository.save(actors);
+			this.logger.log(`✅ Actors creados: ${saved.map((a) => a.name).join(', ')}`);
+			return saved;
+		} catch (error) {
+			this.logger.error(`❌ Error creando actors:`, error);
+			throw error;
+		}
+	}
 }

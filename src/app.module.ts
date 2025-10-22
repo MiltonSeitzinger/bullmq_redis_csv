@@ -14,24 +14,24 @@ import { MoviesModule } from './movies/movies.module';
 import { MonitoringModule } from './metrics/monitoring.module';
 
 @Module({
-  imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-      load: [configuration],
-      validationSchema: envValidationSchema,
-    }),
-    TypeOrmModule.forRootAsync({
-      useFactory: getTypeOrmConfig,
-      inject: [ConfigService],
-    }),
-    BullmqModule,
-    CsvModule,
-    GenreModule,
-    CountriesModule,
-    ActorsModule,
-    DirectorsModule,
-    MoviesModule,
-    MonitoringModule
-  ],
+	imports: [
+		ConfigModule.forRoot({
+			isGlobal: true,
+			load: [configuration],
+			validationSchema: envValidationSchema
+		}),
+		TypeOrmModule.forRootAsync({
+			useFactory: getTypeOrmConfig,
+			inject: [ConfigService]
+		}),
+		BullmqModule,
+		CsvModule,
+		GenreModule,
+		CountriesModule,
+		ActorsModule,
+		DirectorsModule,
+		MoviesModule,
+		MonitoringModule
+	]
 })
 export class AppModule {}

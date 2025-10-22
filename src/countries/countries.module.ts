@@ -6,12 +6,9 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { BullmqModule } from 'src/bullmq/bullmq.module';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Country]),
-    BullmqModule,
-  ],
-  controllers: [CountriesController],
-  providers: [CountriesService],
-  exports: [CountriesService],
+	imports: [TypeOrmModule.forFeature([Country]), BullmqModule],
+	controllers: [CountriesController],
+	providers: [CountriesService],
+	exports: [CountriesService]
 })
 export class CountriesModule {}

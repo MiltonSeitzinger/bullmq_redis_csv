@@ -6,12 +6,9 @@ import { Genre } from './entities/genre.entity';
 import { BullmqModule } from '../bullmq/bullmq.module';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Genre]),
-    BullmqModule,
-  ],
-  controllers: [GenreController],
-  providers: [GenreService],
-  exports: [GenreService],
+	imports: [TypeOrmModule.forFeature([Genre]), BullmqModule],
+	controllers: [GenreController],
+	providers: [GenreService],
+	exports: [GenreService]
 })
 export class GenreModule {}

@@ -17,21 +17,18 @@ import { MonitoringService } from 'src/metrics/monitoring.service';
 import { MonitorGateway } from 'src/metrics/monitor.gateway';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Genre, Country, Actor, Director, Movie]),
-    CsvModule,
-  ],
-  providers: [
-    MonitoringService,
-    MonitorGateway,
-    BullmqProvider,
-    BulkImportWorker,
-    GenreWorker,
-    CountryWorker,
-    ActorWorker,
-    DirectorWorker,
-    MovieWorker,
-  ],
-  exports: [BullmqProvider],
+	imports: [TypeOrmModule.forFeature([Genre, Country, Actor, Director, Movie]), CsvModule],
+	providers: [
+		MonitoringService,
+		MonitorGateway,
+		BullmqProvider,
+		BulkImportWorker,
+		GenreWorker,
+		CountryWorker,
+		ActorWorker,
+		DirectorWorker,
+		MovieWorker
+	],
+	exports: [BullmqProvider]
 })
 export class BullmqModule {}

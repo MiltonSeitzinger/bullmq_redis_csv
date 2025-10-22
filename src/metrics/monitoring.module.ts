@@ -7,26 +7,26 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { join } from 'path';
 
 @Module({
-  imports: [
-    ConfigModule,
-    ServeStaticModule.forRoot({
-      rootPath: join(__dirname, '..', 'public', 'dashboard'),
-      serveRoot: '/dashboard',
-    }),
-  ],
-  providers: [MonitoringService, MonitorGateway, SystemStatsService],
-  exports: [MonitoringService, MonitorGateway],
+	imports: [
+		ConfigModule,
+		ServeStaticModule.forRoot({
+			rootPath: join(__dirname, '..', 'public', 'dashboard'),
+			serveRoot: '/dashboard'
+		})
+	],
+	providers: [MonitoringService, MonitorGateway, SystemStatsService],
+	exports: [MonitoringService, MonitorGateway]
 })
 export class MonitoringModule {
-  constructor(
-    private readonly monitoring: MonitoringService,
-    private readonly sys: SystemStatsService,
-    private readonly gw: MonitorGateway,
-  ) {
-    // Inicializar Bull Board en puerto 3030
-    this.monitoring.initializeBullBoard();
-    
-    // Inicializar system stats (CPU, RAM, etc.)
-    this.sys.start(this.gw);
-  }
+	constructor(
+		private readonly monitoring: MonitoringService,
+		private readonly sys: SystemStatsService,
+		private readonly gw: MonitorGateway
+	) {
+		// Inicializar Bull Board en puerto 3030
+		this.monitoring.initializeBullBoard();
+
+		// Inicializar system stats (CPU, RAM, etc.)
+		this.sys.start(this.gw);
+	}
 }

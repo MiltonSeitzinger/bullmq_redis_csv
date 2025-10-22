@@ -1,17 +1,19 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Query, ParseIntPipe } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
+import { PaginationResponse } from 'src/common/interface/common.interface';
 import { DirectorsService } from './directors.service';
+import { Director } from './entities/director.entity';
 
 @Controller('directors')
 export class DirectorsController {
-  constructor(private readonly directorsService: DirectorsService) {}
+	constructor(private readonly directorsService: DirectorsService) {}
 
-  @Get()
-  findAll(@Query('page') page?: number, @Query('limit') limit?: number) {
-    return this.directorsService.findAll(page, limit);
-  }
+	@Get()
+	async findAll(@Query('page') page?: number, @Query('limit') limit?: number): Promise<PaginationResponse<Director>> {
+		return await this.directorsService.findAll(page, limit);
+	}
 
-  @Get(':id')
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.directorsService.findOne(id);
-  }
+	@Get(':id')
+	async findOne(@Param('id', ParseIntPipe) id: number): Promise<Director> {
+		return await this.directorsService.findOne(id);
+	}
 }

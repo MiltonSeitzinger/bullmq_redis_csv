@@ -5,8 +5,8 @@ import { BulkImportService } from './services/bulk-import.service';
 import { BullmqProvider } from '../bullmq/bullmq.provider';
 
 @Module({
-  controllers: [CsvController],
-  providers: [CsvReaderService, BulkImportService, BullmqProvider],
-  exports: [CsvReaderService, BulkImportService],
+	controllers: [CsvController],
+	providers: [CsvReaderService, BulkImportService, BullmqProvider],
+	exports: [CsvReaderService, BulkImportService]
 })
 export class CsvModule {}

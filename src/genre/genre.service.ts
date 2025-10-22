@@ -9,61 +9,61 @@ import { JobStatusResponse } from '../common/interface/job-response.interface';
 
 @Injectable()
 export class GenreService {
-  constructor(
-    @InjectRepository(Genre)
-    private readonly genreRepository: Repository<Genre>,
-    private readonly bullmq: BullmqProvider,
-  ) {}
+	constructor(
+		@InjectRepository(Genre)
+		private readonly genreRepository: Repository<Genre>,
+		private readonly bullmq: BullmqProvider
+	) {}
 
-  async create(createGenreDto: CreateGenreDto): Promise<JobResponse> {
-    const job = await this.bullmq.csvQueue.add('import-genre-chunk', createGenreDto);
+	async create(createGenreDto: CreateGenreDto): Promise<JobResponse> {
+		const job = await this.bullmq.csvQueue.add('import-genre-chunk', createGenreDto);
 
-    return {
-      message: 'Genre encolado para importación',
-      jobId: job.id,
-      status: 'pending',
-    };
-  }
+		return {
+			message: 'Genre encolado para importación',
+			jobId: job.id,
+			status: 'pending'
+		};
+	}
 
-  async findAll(page: number = 1, limit: number = 50) {
-    const [data, total] = await this.genreRepository.findAndCount({
-      order: { name: 'ASC' },
-    });
+	async findAll(page: number = 1, limit: number = 50) {
+		const [data, total] = await this.genreRepository.findAndCount({
+			order: { name: 'ASC' }
+		});
 
-    return data;
-  }
+		return data;
+	}
 
-  async findOne(id: number) {
-    const genre = await this.genreRepository.findOne({
-      where: { id },
-    });
+	async findOne(id: number) {
+		const genre = await this.genreRepository.findOne({
+			where: { id }
+		});
 
-    if (!genre) {
-      throw new NotFoundException(`Genre con ID ${id} no encontrado`);
-    }
+		if (!genre) {
+			throw new NotFoundException(`Genre con ID ${id} no encontrado`);
+		}
 
-    return genre;
-  }
+		return genre;
+	}
 
-  // Verificar estado del job
-  async getJobStatus(jobId: string): Promise<JobStatusResponse> {
-    const job = await this.bullmq.csvQueue.getJob(jobId);
+	// Verificar estado del job
+	async getJobStatus(jobId: string): Promise<JobStatusResponse> {
+		const job = await this.bullmq.csvQueue.getJob(jobId);
 
-    if (!job) {
-      throw new NotFoundException(`Job ${jobId} no encontrado`);
-    }
+		if (!job) {
+			throw new NotFoundException(`Job ${jobId} no encontrado`);
+		}
 
-    const state = await job.getState();
+		const state = await job.getState();
 
-    return {
-      jobId: job.id,
-      name: job.name,
-      state,
-      progress: job.progress as number,
-      data: job.data,
-      returnvalue: job.returnvalue,
-      failedReason: job.failedReason,
-      attemptsMade: job.attemptsMade,
-    };
-  }
+		return {
+			jobId: job.id,
+			name: job.name,
+			state,
+			progress: job.progress as number,
+			data: job.data,
+			returnvalue: job.returnvalue,
+			failedReason: job.failedReason,
+			attemptsMade: job.attemptsMade
+		};
+	}
 }
