@@ -1,47 +1,53 @@
-import { Worker } from 'bullmq';
 import { Injectable, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
+import { RedisOptions, Worker } from 'bullmq';
+import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
+import { Logger } from '@nestjs/common';
 
-import { Director } from 'src/directors/entities/director.entity';
-import { CreateDirectorDto } from 'src/directors/dto/create-director.dto';
+import { CreateDirectorDto } from '../../directors/dto/create-director.dto';
+import { Director } from '../../directors/entities/director.entity';
+import { BULLMQ_WORKER_OPTIONS } from '../const/bull.const';
 
 @Injectable()
 export class DirectorWorker implements OnModuleInit {
+	private readonly logger: Logger;
+
 	constructor(
 		private readonly configService: ConfigService,
 		@InjectRepository(Director)
 		private readonly directorRepository: Repository<Director>
-	) {}
+	) {
+		this.logger = new Logger(DirectorWorker.name);
+	}
 
 	async onModuleInit() {
-		const connection = {
-			host: this.configService.get('REDIS_HOST'),
-			port: this.configService.get('REDIS_PORT')
+		const connection: RedisOptions = {
+			host: this.configService.get<string>('REDIS_HOST')!,
+			port: this.configService.get<number>('REDIS_PORT')!
 		};
 
 		new Worker(
-			'director-operations',
+			BULLMQ_WORKER_OPTIONS.director,
 			async (job) => {
-				console.log(`� Procesando job de director: ${job.name} (ID: ${job.id})`);
-				this.createDirectors(job.data);
+				this.logger.log(`🔄 Procesando job de director: ${job.name} (ID: ${job.id})`);
+				this.createDirectors(job.data as CreateDirectorDto[]);
 				return { message: 'Procesado en bulk-import.worker' };
 			},
 			{ connection, concurrency: 5 }
 		);
 
-		console.log('✅ Director Worker iniciado');
+		this.logger.log('✅ Director Worker iniciado (escuchando: director-operations)');
 	}
 
 	private async createDirectors(data: CreateDirectorDto[]): Promise<Director[]> {
 		try {
 			const directors = data.map((d) => this.directorRepository.create(d));
 			const saved = await this.directorRepository.save(directors);
-			console.log(`✅ Directors creados: ${saved.map((d) => d.name).join(', ')}`);
+			this.logger.log(`✅ Directors creados: ${saved.map((d) => d.name).join(', ')}`);
 			return saved;
 		} catch (error) {
-			console.error(`❌ Error creando directors:`, error);
+			this.logger.error(`❌ Error creando directors:`, error);
 			throw error;
 		}
 	}

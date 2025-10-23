@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn, Unique } from 'typeorm';
+import { Column, Entity, Index, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { Country } from 'src/countries/entities/country.entity';
 import { Genre } from 'src/genre/entities/genre.entity';
 import { Director } from 'src/directors/entities/director.entity';
@@ -25,7 +25,6 @@ export class Movie {
 	@ApiProperty({ description: 'The release date of the movie', example: '2003-09-28' })
 	release_date: Date;
 
-	// 🔗 Relaciones
 	@ManyToOne(() => Country, (country) => country.movies, { eager: true })
 	@JoinColumn({ name: 'country_id' })
 	@ApiProperty({ description: 'Country where the movie was produced', type: () => Country })
@@ -46,7 +45,6 @@ export class Movie {
 	@ApiProperty({ description: 'Main actor of the movie', type: () => Actor })
 	actor: Actor;
 
-	// 💰 Información financiera
 	@Column({ type: 'decimal', precision: 15, scale: 2, nullable: true })
 	@ApiProperty({ description: 'Budget of the movie in USD', example: 6577427.79 })
 	budget_usd: number;
@@ -67,7 +65,6 @@ export class Movie {
 	@ApiProperty({ description: 'First week sales in USD', example: 3034053.32 })
 	one_week_sales_usd: number;
 
-	// ⭐ Ratings
 	@Column({ type: 'float', nullable: true })
 	@ApiProperty({ description: 'IMDb rating', example: 6.2 })
 	imdb_rating: number;

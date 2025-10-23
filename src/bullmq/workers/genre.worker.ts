@@ -1,47 +1,51 @@
-import { Worker } from 'bullmq';
-import { Injectable, OnModuleInit } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
+import { RedisOptions, Worker } from 'bullmq';
 import { Repository } from 'typeorm';
 
+import { CreateGenreDto } from '../../genre/dto/create-genre.dto';
+import { BULLMQ_WORKER_OPTIONS } from '../const/bull.const';
 import { Genre } from '../../genre/entities/genre.entity';
-import { CreateGenreDto } from 'src/genre/dto/create-genre.dto';
 
 @Injectable()
 export class GenreWorker implements OnModuleInit {
+	private readonly logger: Logger;
+
 	constructor(
 		private readonly configService: ConfigService,
 		@InjectRepository(Genre)
 		private readonly genreRepository: Repository<Genre>
-	) {}
+	) {
+		this.logger = new Logger(GenreWorker.name);
+	}
 
 	async onModuleInit() {
-		const connection = {
-			host: this.configService.get('REDIS_HOST'),
-			port: this.configService.get('REDIS_PORT')
+		const connection: RedisOptions = {
+			host: this.configService.get<string>('REDIS_HOST')!,
+			port: this.configService.get<number>('REDIS_PORT')!
 		};
 
 		new Worker(
-			'genre-operations',
+			BULLMQ_WORKER_OPTIONS.genre,
 			async (job) => {
-				console.log(`🎬 Procesando job de genre: ${job.name} (ID: ${job.id})`);
-				this.createGenres(job.data);
+				this.logger.log(`🎬 Procesando job de genre: ${job.name} (ID: ${job.id})`);
+				this.createGenres(job.data as CreateGenreDto[]);
 				return { message: 'Procesado en bulk-import.worker' };
-			},
-			{ connection, concurrency: 5 }
+			}, { connection, concurrency: 5 }
 		);
 
-		console.log('✅ Genre Worker iniciado');
+		this.logger.log('✅ Genre Worker iniciado (escuchando: genre-operations)');
 	}
 
 	private async createGenres(data: CreateGenreDto[]): Promise<Genre[]> {
 		try {
 			const genres = data.map((g) => this.genreRepository.create(g));
 			const saved = await this.genreRepository.save(genres);
-			console.log(`✅ Genres creados: ${saved.map((g) => g.name).join(', ')}`);
+			this.logger.log(`✅ Genres creados: ${saved.map((g) => g.name).join(', ')}`);
 			return saved;
 		} catch (error) {
-			console.error(`❌ Error creando genres:`, error);
+			this.logger.error(`❌ Error creando genres:`, error);
 			throw error;
 		}
 	}

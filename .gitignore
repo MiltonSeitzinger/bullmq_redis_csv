@@ -35,4 +35,5 @@ lerna-debug.log*
 !.vscode/extensions.json
 /uploads
 .env
+.sonar-project.properties
 *.md

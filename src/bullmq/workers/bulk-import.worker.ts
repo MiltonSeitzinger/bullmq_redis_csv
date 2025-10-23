@@ -1,25 +1,24 @@
-import { Worker } from 'bullmq';
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { RedisOptions, Worker, Job } from 'bullmq';
 import { ConfigService } from '@nestjs/config';
-import { DataSource, QueryFailedError } from 'typeorm';
+import { DataSource } from 'typeorm';
+
+import { BulkImportJobData, BulkImportResult } from '../interface/bullmq.interface';
 import { CsvReaderService } from '../../csv/services/csv-reader.service';
+import { MovieEtlEntity } from '../../movies/entities/movie.etl.entity';
+import { MonitoringService } from '../../metrics/monitoring.service';
+import { Director } from '../../directors/entities/director.entity';
+import { Country } from '../../countries/entities/country.entity';
+import { MonitorGateway } from '../../metrics/monitor.gateway';
+import { BULLMQ_WORKER_OPTIONS } from '../const/bull.const';
+import { Actor } from '../../actors/entities/actor.entity';
+import { Genre } from '../../genre/entities/genre.entity';
 import { ImportEntity } from '../enum/entity.enum';
-import { Genre } from 'src/genre/entities/genre.entity';
-import { Country } from 'src/countries/entities/country.entity';
-import { Actor } from 'src/actors/entities/actor.entity';
-import { Director } from 'src/directors/entities/director.entity';
-import { MovieEtlEntity } from 'src/movies/entities/movie.etl.entity';
-import { MonitoringService } from 'src/metrics/monitoring.service';
-import { MonitorGateway } from 'src/metrics/monitor.gateway';
+
 
 @Injectable()
 export class BulkImportWorker implements OnModuleInit {
-  private cache = {
-    country: new Map<number, Country>(),
-    genre: new Map<number, Genre>(),
-    director: new Map<number, Director>(),
-    actor: new Map<number, Actor>(),
-  };
+  private readonly logger: Logger;
 
   constructor(
     private readonly configService: ConfigService,
@@ -27,78 +26,70 @@ export class BulkImportWorker implements OnModuleInit {
     private readonly csvReader: CsvReaderService,
     private readonly monitoringService: MonitoringService,
     private readonly monitorGateway: MonitorGateway,
-  ) {}
+  ) {
+    this.logger = new Logger(BulkImportWorker.name);
+  }
 
   async onModuleInit() {
-    const connection = {
-      host: this.configService.get('REDIS_HOST'),
-      port: this.configService.get('REDIS_PORT'),
+    const connection: RedisOptions = {
+      host: this.configService.get<string>('REDIS_HOST')!,
+      port: this.configService.get<number>('REDIS_PORT')!,
     };
 
-    // ✅ Precargar las entidades base en memoria
-    const [countries, genres, directors, actors] = await Promise.all([
-      this.dataSource.getRepository(Country).find(),
-      this.dataSource.getRepository(Genre).find(),
-      this.dataSource.getRepository(Director).find(),
-      this.dataSource.getRepository(Actor).find(),
-    ]);
-
-    this.cache.country = new Map(countries.map((c) => [c.id, c]));
-    this.cache.genre = new Map(genres.map((g) => [g.id, g]));
-    this.cache.director = new Map(directors.map((d) => [d.id, d]));
-    this.cache.actor = new Map(actors.map((a) => [a.id, a]));
-
-    console.log(`✅ Cache precargada:
-      Countries: ${this.cache.country.size}
-      Genres: ${this.cache.genre.size}
-      Directors: ${this.cache.director.size}
-      Actors: ${this.cache.actor.size}`);
-
-    // 🚀 Crear worker BullMQ
-    new Worker(
-      'csv-imports',
+    new Worker<BulkImportJobData>(
+      BULLMQ_WORKER_OPTIONS.csv,
       async (job) => await this.processBulkImport(job),
       { connection, concurrency: 5 },
     );
 
-    console.log('✅ Bulk Import Worker iniciado (escuchando: csv-imports)');
+    this.logger.log('✅ Bulk Import Worker iniciado (escuchando: csv-imports)');
   }
 
-  private async processBulkImport(job: any) {
+  /**
+   * ⚙️ Procesa un chunk del archivo CSV y realiza la inserción
+   */
+  private async processBulkImport(job: Job<BulkImportJobData>): Promise<BulkImportResult> {
     const { filePath, entity, chunk, chunkSize } = job.data;
-    const { chunkIndex, startLine, endLine, totalChunks } = chunk;
-  
-    // ⏱️ Métrica de tiempo de ejecución
+    const { chunkIndex, startLine, totalChunks } = chunk;
+
     const start = Date.now();
     await job.updateProgress(0);
-  
+
     try {
       // 1️⃣ Leer chunk CSV
       const records = await this.csvReader.readChunkFromFile(filePath, startLine, chunkSize);
       if (!records.length) {
-        return { success: true, message: 'Chunk vacío', recordsProcessed: 0 };
+        return {
+          success: true,
+          entity,
+          chunkIndex,
+          recordsProcessed: 0,
+          recordsInserted: 0,
+          duration: 0,
+          message: 'Chunk vacío',
+        };
       }
-  
+
       await job.updateProgress(33);
-  
+
       // 2️⃣ Transformar datos
-      const entities = this.transformRecords(entity, records);
+      const entities = this.transformRecords(entity, records as Record<string, any>[]);
       const validEntities = entities.filter((e) =>
         entity === ImportEntity.MOVIE
-          ? e.title && e.release_year && e.country_id && e.genre_id
+          ? e.title && e.release_year && e.country_id && e.genre_id && e.director_id && e.actor_id && e.budget_usd && e.us_box_office_usd && e.global_box_office_usd && e.opening_day_sales_usd && e.one_week_sales_usd && e.imdb_rating && e.rotten_tomatoes_score
           : e.name,
       );
-  
+
       await job.updateProgress(66);
-  
+
       // 3️⃣ Inserción masiva
       const inserted = await this.bulkInsert(entity, validEntities);
-  
+
       // 4️⃣ Actualizar métricas Prometheus
       const elapsedSeconds = (Date.now() - start) / 1000;
       this.monitoringService.processedRecords.inc(inserted);
       this.monitoringService.chunkDuration.observe(elapsedSeconds);
-  
+
       // 5️⃣ Emitir progreso a WebSocket
       const percent = Math.round(((chunkIndex + 1) / totalChunks) * 100);
       this.monitorGateway.emitProgress({
@@ -107,18 +98,18 @@ export class BulkImportWorker implements OnModuleInit {
         totalChunks,
         inserted,
       });
-  
+
       // 6️⃣ Actualizar progreso en BullMQ y consola
       await job.updateProgress(100);
-      this.renderProgressBar(percent, chunkIndex + 1, totalChunks, entity);
+      this.renderProgressBar(percent, entity);
       this.monitorGateway.emitProgress({
         percent: Math.round(((chunkIndex + 1) / totalChunks) * 100),
         currentChunk: chunkIndex + 1,
         totalChunks,
-        inserted: validEntities.length, // o records.length, como prefieras
+        inserted: validEntities.length,
         duration: (Date.now() - start) / 1000,
       });
-  
+
       return {
         success: true,
         entity,
@@ -127,48 +118,46 @@ export class BulkImportWorker implements OnModuleInit {
         recordsInserted: inserted,
         duration: elapsedSeconds,
       };
-    } catch (error) {
-      console.error(`❌ Error procesando chunk ${chunkIndex} de ${entity}:`, error.message);
+    } catch (error: unknown) {
+      this.logger.error(`❌ Error procesando chunk ${chunkIndex} de ${entity}:`, (error as Error).message, error);
       throw error;
     }
   }
-  
 
   /**
    * 🔄 Transforma registros CSV en objetos insertables
    */
-  private transformRecords(entity: ImportEntity, records: any[]): any[] {
+  private transformRecords(entity: ImportEntity, records: Record<string, any>[]): any[] {
     switch (entity) {
       case ImportEntity.COUNTRY:
       case ImportEntity.ACTOR:
       case ImportEntity.DIRECTOR:
       case ImportEntity.GENRE:
-        return records.map((r) => ({ name: r.name?.trim() }));
+        return records.map((otherEntity) => ({ name: otherEntity['name']?.trim() }));
 
       case ImportEntity.MOVIE:
-        return records.map((r) => {
-          // dd-mm-yyyy → Date
+        return records.map((movie) => {
           let release_date: Date | null = null;
-          if (r.release_date?.trim()) {
-            const [day, month, year] = r.release_date.trim().split('-');
+          if (movie['release_date']?.trim()) {
+            const [day, month, year] = movie['release_date'].trim().split('-');
             release_date = new Date(`${year}-${month}-${day}`);
           }
 
           return {
-            title: r.title?.trim() ?? '',
-            release_year: parseInt(r.release_year) || null,
+            title: movie['title']?.trim(),       
+            release_year: parseInt(movie['release_year']),
             release_date,
-            country_id: this.cache.country.get(+r.country_id)?.id ?? null,
-            genre_id: this.cache.genre.get(+r.genre_id)?.id ?? null,
-            director_id: this.cache.director.get(+r.director_id)?.id ?? null,
-            actor_id: this.cache.actor.get(+r.actor_id)?.id ?? null,
-            budget_usd: r.budget_usd ? +r.budget_usd : null,
-            us_box_office_usd: r.us_box_office_usd ? +r.us_box_office_usd : null,
-            global_box_office_usd: r.global_box_office_usd ? +r.global_box_office_usd : null,
-            opening_day_sales_usd: r.opening_day_sales_usd ? +r.opening_day_sales_usd : null,
-            one_week_sales_usd: r.one_week_sales_usd ? +r.one_week_sales_usd : null,
-            imdb_rating: r.imdb_rating ? +r.imdb_rating : null,
-            rotten_tomatoes_score: r.rotten_tomatoes_score ? +r.rotten_tomatoes_score : null,
+            country_id: parseInt(movie['country_id']),
+            genre_id: parseInt(movie['genre_id']),
+            director_id: parseInt(movie['director_id']),
+            actor_id: parseInt(movie['actor_id']),
+            budget_usd: +movie['budget_usd'],
+            us_box_office_usd: +movie['us_box_office_usd'],
+            global_box_office_usd: +movie['global_box_office_usd'],
+            opening_day_sales_usd: +movie['opening_day_sales_usd'],
+            one_week_sales_usd: +movie['one_week_sales_usd'],
+            imdb_rating: +movie['imdb_rating'],
+            rotten_tomatoes_score: +movie['rotten_tomatoes_score'],
           };
         });
 
@@ -180,12 +169,12 @@ export class BulkImportWorker implements OnModuleInit {
   /**
    * 💾 Inserción masiva con transacción
    */
-  private async bulkInsert(entity: ImportEntity, records: any[]): Promise<number> {
-    const MAX_ROWS_PER_INSERT = 4000;
+  private async bulkInsert(entity: ImportEntity, records: object[]): Promise<number> {
+    const MAX_ROWS_PER_INSERT = this.configService.get<number>('MAX_ROWS_PER_INSERT')!;
     let insertedCount = 0;
-  
-    // 🔹 Determinar la entidad correcta
-    let EntityClass: any;
+
+    let EntityClass: typeof Country | typeof Actor | typeof Director | typeof Genre | typeof MovieEtlEntity;
+
     switch (entity) {
       case ImportEntity.COUNTRY:
         EntityClass = Country;
@@ -200,17 +189,16 @@ export class BulkImportWorker implements OnModuleInit {
         EntityClass = Genre;
         break;
       case ImportEntity.MOVIE:
-        EntityClass = MovieEtlEntity; // ⚡ entidad sin relaciones
+        EntityClass = MovieEtlEntity;
         break;
       default:
         throw new Error(`Unknown entity: ${entity}`);
     }
-  
-    // 🚀 Sin transacción manual → modo autocommit
+
     for (let i = 0; i < records.length; i += MAX_ROWS_PER_INSERT) {
       const slice = records.slice(i, i + MAX_ROWS_PER_INSERT);
       if (!slice.length) continue;
-  
+
       try {
         const result = await this.dataSource
           .createQueryBuilder()
@@ -219,22 +207,20 @@ export class BulkImportWorker implements OnModuleInit {
           .values(slice)
           .orIgnore()
           .execute();
-  
+
         insertedCount += result.identifiers.length;
-      } catch (err) {
-        console.warn(`⚠️ Error SQL en lote ${i / MAX_ROWS_PER_INSERT + 1}: ${err.message}`);
-        // No se aborta todo el proceso, solo salta el lote problemático
+      } catch (error: unknown) {
+        this.logger.warn(`⚠️ Error SQL en lote ${i / MAX_ROWS_PER_INSERT + 1}: ${(error as Error).message}`);
       }
     }
-  
+
     return insertedCount;
   }
-  
 
   /**
    * 🧭 Barra de progreso visual
    */
-  private renderProgressBar(percent: number, current: number, total: number, entity: string) {
+  private renderProgressBar(percent: number, entity: ImportEntity) {
     const totalBars = 30;
     const filledBars = Math.round((percent / 100) * totalBars);
     const emptyBars = totalBars - filledBars;
@@ -242,6 +228,6 @@ export class BulkImportWorker implements OnModuleInit {
 
     process.stdout.clearLine(0);
     process.stdout.cursorTo(0);
-    process.stdout.write(`📊 [${bar}] ${percent}% - ${entity}`);
+    process.stdout.write(`📊 [${bar}] ${percent}% - ${entity.toString()}`);
   }
 }

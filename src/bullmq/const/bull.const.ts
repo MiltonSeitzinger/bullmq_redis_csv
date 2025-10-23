@@ -3,5 +3,6 @@ export const BULLMQ_WORKER_OPTIONS = {
 	country: 'country-operations',
 	genre: 'genre-operations',
 	movie: 'movie-operations',
-	director: 'director-operations'
+	director: 'director-operations',
+	csv: 'csv-imports'
 };

@@ -1,46 +1,48 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Queue } from 'bullmq';
+import { JobType, Queue, RedisOptions } from 'bullmq';
+import { BULLMQ_WORKER_OPTIONS } from './const/bull.const';
+import { JOB_TYPES } from './const/Job.const';
 
 @Injectable()
 export class BullmqProvider implements OnModuleInit {
+	private readonly logger: Logger;
 	public readonly csvQueue: Queue;
 
 	constructor(private readonly configService: ConfigService) {
-		const connection = {
-			host: this.configService.get<string>('REDIS_HOST'),
-			port: this.configService.get<number>('REDIS_PORT')
+		this.logger = new Logger(BullmqProvider.name);
+		const connection: RedisOptions = {
+			host: this.configService.get<string>('REDIS_HOST')!,
+			port: this.configService.get<number>('REDIS_PORT')!
 		};
 
 		const defaultJobOptions = {
-			attempts: 3,
+			attempts: this.configService.get<number>('BULLMQ_ATTEMPTS')!,
 			backoff: {
-				type: 'exponential' as const,
-				delay: 2000
+				type: this.configService.get<string>('BULLMQ_BACKOFF_TYPE')! ,
+				delay: this.configService.get<number>('BULLMQ_DELAY')!
 			},
-			removeOnComplete: 100,
-			removeOnFail: false
+			removeOnComplete: this.configService.get<number>('BULLMQ_REMOVE_ON_COMPLETE')!,
+			removeOnFail: this.configService.get<boolean>('BULLMQ_REMOVE_ON_FAIL')!
 		};
-
-		// UNA SOLA COLA para todos los imports
-		this.csvQueue = new Queue('csv-imports', {
+		this.csvQueue = new Queue(BULLMQ_WORKER_OPTIONS.csv, {
 			connection,
 			defaultJobOptions
 		});
 	}
 
 	async onModuleInit(): Promise<void> {
-		console.log('✅ BullMQ Queue inicializada (csv-imports)');
+		this.logger.log('✅ BullMQ Queue inicializada (csv-imports)');
 	}
 
 	/**
 	 * Obtiene estadísticas de la cola
 	 */
 	async getAllQueuesStats() {
-		const counts = await this.csvQueue.getJobCounts('waiting', 'active', 'completed', 'failed');
+		const counts = await this.csvQueue.getJobCounts(...(Object.values(JOB_TYPES) as JobType[]));
 
 		return {
-			name: 'csv-imports',
+			name: BULLMQ_WORKER_OPTIONS.csv,
 			...counts
 		};
 	}

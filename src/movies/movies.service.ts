@@ -1,29 +1,18 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { CreateMovieDto } from './dto/create-movie.dto';
 import { Movie } from './entities/movie.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { BullmqProvider } from 'src/bullmq/bullmq.provider';
+import { PaginationResponse } from 'src/common/interface/common.interface';
 
 @Injectable()
 export class MoviesService {
 	constructor(
 		@InjectRepository(Movie)
 		private readonly movieRepository: Repository<Movie>,
-		private readonly bullmq: BullmqProvider
 	) {}
 
-	async create(createMovieDto: CreateMovieDto) {
-		const job = await this.bullmq.csvQueue.add('import-movies-chunk', createMovieDto);
 
-		return {
-			message: 'Movie encolado para importación',
-			jobId: job.id,
-			status: 'pending'
-		};
-	}
-
-	async findAll(page: number = 1, limit: number = 50) {
+	async findAll(page: number = 1, limit: number = 50): Promise<PaginationResponse<Movie>> {
 		const [data, total] = await this.movieRepository.findAndCount({
 			order: { title: 'ASC' },
 			skip: (page - 1) * limit,
@@ -38,7 +27,7 @@ export class MoviesService {
 		};
 	}
 
-	async findOne(id: number) {
+	async findOne(id: number): Promise<Movie> {
 		const movie = await this.movieRepository.findOne({
 			where: { id }
 		});

@@ -22,11 +22,11 @@ export class CsvController {
 		FileInterceptor('file', {
 			storage: diskStorage({
 				destination: './uploads',
-				filename: (req, file, cb) => {
+				filename: (_req, file, cb) => {
 					cb(null, Date.now() + '-' + file.originalname);
 				}
 			}),
-			fileFilter: (req, file, cb) => {
+			fileFilter: (_req, file, cb) => {
 				if (!file.originalname.match(/\.(csv)$/)) {
 					cb(new BadRequestException('Solo archivos CSV permitidos'), false);
 					return;
@@ -48,11 +48,11 @@ export class CsvController {
 		FileInterceptor('file', {
 			storage: diskStorage({
 				destination: './uploads',
-				filename: (req, file, cb) => {
+				filename: (_req, file, cb) => {
 					cb(null, Date.now() + '-' + file.originalname);
 				}
 			}),
-			fileFilter: (req, file, cb) => {
+			fileFilter: (_req, file, cb) => {
 				if (!file.originalname.match(/\.(csv)$/)) {
 					cb(new BadRequestException('Solo archivos CSV permitidos'), false);
 					return;
@@ -74,11 +74,11 @@ export class CsvController {
 		FileInterceptor('file', {
 			storage: diskStorage({
 				destination: './uploads',
-				filename: (req, file, cb) => {
+				filename: (_req, file, cb) => {
 					cb(null, Date.now() + '-' + file.originalname);
 				}
 			}),
-			fileFilter: (req, file, cb) => {
+			fileFilter: (_req, file, cb) => {
 				if (!file.originalname.match(/\.(csv)$/)) {
 					cb(new BadRequestException('Solo archivos CSV permitidos'), false);
 					return;
@@ -100,11 +100,11 @@ export class CsvController {
 		FileInterceptor('file', {
 			storage: diskStorage({
 				destination: './uploads',
-				filename: (req, file, cb) => {
+				filename: (_req, file, cb) => {
 					cb(null, Date.now() + '-' + file.originalname);
 				}
 			}),
-			fileFilter: (req, file, cb) => {
+			fileFilter: (_req, file, cb) => {
 				if (!file.originalname.match(/\.(csv)$/)) {
 					cb(new BadRequestException('Solo archivos CSV permitidos'), false);
 					return;
@@ -126,11 +126,11 @@ export class CsvController {
 		FileInterceptor('file', {
 			storage: diskStorage({
 				destination: './uploads',
-				filename: (req, file, cb) => {
+				filename: (_req, file, cb) => {
 					cb(null, Date.now() + '-' + file.originalname);
 				}
 			}),
-			fileFilter: (req, file, cb) => {
+			fileFilter: (_req, file, cb) => {
 				if (!file.originalname.match(/\.(csv)$/)) {
 					cb(new BadRequestException('Solo archivos CSV permitidos'), false);
 					return;

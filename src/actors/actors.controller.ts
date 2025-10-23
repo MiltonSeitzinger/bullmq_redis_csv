@@ -1,6 +1,6 @@
 import { Controller, Get, Param, ParseIntPipe, Query } from '@nestjs/common';
 
-import { PaginationResponse } from 'src/common/interface/common.interface';
+import { PaginationResponse } from '../common/interface/common.interface';
 import { ActorsService } from './actors.service';
 import { Actor } from './entities/actor.entity';
 

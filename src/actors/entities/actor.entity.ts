@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Column, Entity, Index, OneToMany, PrimaryGeneratedColumn, Unique } from 'typeorm';
 
-import { Movie } from 'src/movies/entities/movie.entity';
+import { Movie } from '../../movies/entities/movie.entity';
 
 @Entity('actor')
 @Unique(['name'])

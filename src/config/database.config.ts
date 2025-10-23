@@ -9,7 +9,7 @@ export const getTypeOrmConfig = async (configService?: ConfigService): Promise<D
 	const dbType = get('DATABASE_TYPE') as SupportedDbType;
 
 	return {
-		type: 'postgres',
+		type: dbType,
 		host: get('DATABASE_HOST'),
 		port: Number(get('DATABASE_PORT')),
 		username: get('DATABASE_USERNAME'),
@@ -18,6 +18,7 @@ export const getTypeOrmConfig = async (configService?: ConfigService): Promise<D
 		entities: [__dirname + '/../**/*.entity{.ts,.js}'],
 		synchronize: get('SCOPE') === 'development',
 		logging: false,
+		
 		extra: {
 			max: 20,
 			min: 5

@@ -1,4 +1,4 @@
-import { Entity, Column, PrimaryGeneratedColumn, Index, Unique } from 'typeorm';
+import { Entity, Column, PrimaryGeneratedColumn, Index } from 'typeorm';
 import { ApiProperty } from '@nestjs/swagger';
 
 @Entity('movie')
@@ -21,7 +21,6 @@ export class MovieEtlEntity {
 	@ApiProperty({ description: 'The release date of the movie', example: '2003-09-28' })
 	release_date: Date;
 
-	// 🔗 Relaciones representadas como IDs
 	@Column({ type: 'int', nullable: false })
 	@ApiProperty({ description: 'The country id of the movie', example: 1 })
 	country_id: number;
@@ -38,7 +37,6 @@ export class MovieEtlEntity {
 	@ApiProperty({ description: 'The actor id of the movie', example: 1 })
 	actor_id: number;
 
-	// 💰 Información financiera
 	@Column({ type: 'decimal', precision: 15, scale: 2, nullable: true })
 	@ApiProperty({ description: 'Budget of the movie in USD', example: 6577427.79 })
 	budget_usd: number;
@@ -59,7 +57,6 @@ export class MovieEtlEntity {
 	@ApiProperty({ description: 'First week sales in USD', example: 3034053.32 })
 	one_week_sales_usd: number;
 
-	// ⭐ Ratings
 	@Column({ type: 'float', nullable: true })
 	@ApiProperty({ description: 'IMDb rating', example: 6.2 })
 	imdb_rating: number;

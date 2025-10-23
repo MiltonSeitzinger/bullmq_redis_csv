@@ -26,7 +26,7 @@ export class BulkImportService {
 
 		// Obtener información de chunks
 		const chunks = await this.csvReader.getChunkInfo(filePath, chunkSize);
-		const totalLines = chunks[chunks.length - 1].endLine;
+		const totalLines = chunks[chunks!.length - 1]!.endLine;
 
 		console.log(`📊 Total de registros: ${totalLines.toLocaleString()}`);
 		console.log(`📦 Total de chunks: ${chunks.length}`);
@@ -52,7 +52,7 @@ export class BulkImportService {
 		}));
 
 		// Agregar todos los jobs en batch
-		const queue = this.getQueueByEntity(entity);
+		const queue = this.getQueueByEntity();
 		await queue.addBulk(jobs);
 
 		return {
@@ -70,17 +70,20 @@ export class BulkImportService {
 	 * Obtiene el progreso de la importación
 	 */
 	async getImportProgress(entity: ImportEntity): Promise<ImportProgress> {
-		const queue = this.getQueueByEntity(entity);
+		const queue = this.getQueueByEntity();
 
 		const counts = await queue.getJobCounts('waiting', 'active', 'completed', 'failed');
-
-		const total = counts.waiting + counts.active + counts.completed + counts.failed;
-		const progress = total > 0 ? Math.round((counts.completed / total) * 100) : 0;
+		const waiting = counts['waiting'] ?? 0;
+		const active = counts['active'] ?? 0;
+		const completed = counts['completed'] ?? 0;
+		const failed = counts['failed'] ?? 0;
+		const total = waiting + active + completed + failed;
+		const progress = total > 0 ? Math.round((completed / total) * 100) : 0;
 
 		// Estimar tiempo restante
 		let estimatedTimeRemaining: string | undefined;
-		if (counts.active > 0 || counts.waiting > 0) {
-			const remaining = counts.waiting + counts.active;
+		if (active > 0 || waiting > 0) {
+			const remaining = waiting + active;
 			const secondsPerJob = 2;
 			const totalSeconds = remaining * secondsPerJob;
 			estimatedTimeRemaining = this.formatTime(totalSeconds);
@@ -89,20 +92,19 @@ export class BulkImportService {
 		return {
 			entity,
 			progress,
-			waiting: counts.waiting,
-			active: counts.active,
-			completed: counts.completed,
-			failed: counts.failed,
+			 waiting,
+			 active,
+			 completed,
+			 failed,
 			total,
-			estimatedTimeRemaining
+			estimatedTimeRemaining: estimatedTimeRemaining ?? '0'
 		};
 	}
 
 	/**
 	 * Obtiene la cola según la entidad
 	 */
-	private getQueueByEntity(entity: ImportEntity) {
-		// Siempre retorna la misma cola para todos
+	private getQueueByEntity() {
 		return this.bullmq.csvQueue;
 	}
 

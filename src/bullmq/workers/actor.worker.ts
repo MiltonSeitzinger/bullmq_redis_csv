@@ -1,41 +1,42 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Job, RedisOptions, Worker } from 'bullmq';
+import { RedisOptions, Worker } from 'bullmq';
 import { Repository } from 'typeorm';
 
-import { CreateActorDto } from 'src/actors/dto/create-actor.dto';
-import { Actor } from 'src/actors/entities/actor.entity';
+import { CreateActorDto } from '../../actors/dto/create-actor.dto';
+import { Actor } from '../../actors/entities/actor.entity';
 import { BULLMQ_WORKER_OPTIONS } from '../const/bull.const';
 
 @Injectable()
 export class ActorWorker implements OnModuleInit {
+	private readonly logger: Logger;
+
 	constructor(
 		private readonly configService: ConfigService,
 		@InjectRepository(Actor)
 		private readonly actorRepository: Repository<Actor>,
-		private readonly logger: Logger
 	) {
 		this.logger = new Logger(ActorWorker.name);
 	}
 
 	onModuleInit(): void {
-		const connection = {
-			host: this.configService.get<string>('REDIS_HOST'),
-			port: this.configService.get<number>('REDIS_PORT')
+		const connection: RedisOptions = {
+			host: this.configService.get<string>('REDIS_HOST')!,
+			port: this.configService.get<number>('REDIS_PORT')!
 		};
 
 		new Worker(
 			BULLMQ_WORKER_OPTIONS.actor,
-			async (job: Job<CreateActorDto[]>) => {
+			async (job) => {
 				this.logger.log(`🔍 Procesando job de actor: ${job.name} (ID: ${job.id})`);
-				await this.createActors(job.data);
-				return { message: 'Procesado en actor.worker' };
+				await this.createActors(job.data as CreateActorDto[]);
+				return { message: 'Procesado en actor-operations' };
 			},
-			{ connection: connection as unknown as RedisOptions, concurrency: 5 }
+			{ connection, concurrency: 5 }
 		);
 
-		this.logger.log('✅ Country Worker iniciado');
+		this.logger.log('✅ Actor Worker iniciado (escuchando: actor-operations)');
 	}
 
 	private async createActors(data: CreateActorDto[]): Promise<Actor[]> {

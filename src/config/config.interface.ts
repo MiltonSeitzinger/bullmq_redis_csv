@@ -6,6 +6,7 @@ export interface AppConfiguration {
 	database: DatabaseConfiguration;
 	redis: RedisConfiguration;
 	queueCsvProcessor: string;
+	bullmq: BullmqConfiguration;
 }
 
 interface RedisConfiguration {
@@ -19,4 +20,12 @@ interface DatabaseConfiguration {
 	user: string;
 	password: string;
 	database: string;
+}
+
+interface BullmqConfiguration {
+	attempts: number;
+	delay: number;
+	removeOnComplete: number;
+	removeOnFail: boolean;
+	backoffType: string;
 }

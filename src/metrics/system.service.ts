@@ -56,6 +56,6 @@ export class SystemStatsService {
 
 	stop() {
 		if (this.timer) clearInterval(this.timer);
-		this.timer = undefined;
+		this.timer = undefined as unknown as NodeJS.Timeout;
 	}
 }

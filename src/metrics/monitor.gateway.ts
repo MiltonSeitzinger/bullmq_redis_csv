@@ -7,16 +7,16 @@ export class MonitorGateway {
 	@WebSocketServer() server: Server | null = null;
 	private readonly logger = new Logger(MonitorGateway.name);
 
-	private isReady = false;
+	private isReady: boolean = false;
 
-	afterInit(server: Server) {
+	afterInit(server: Server): void {
 		this.server = server;
 		this.isReady = true;
 		this.logger.log('📡 WebSocket Monitoring Gateway listo');
 	}
 
 	// Espera a que el servidor esté listo antes de emitir
-	private safeEmit(event: string, data: any) {
+	private safeEmit(event: string, data: any): void {
 		if (this.isReady && this.server) {
 			this.server.emit(event, data);
 		} else {
@@ -24,15 +24,15 @@ export class MonitorGateway {
 		}
 	}
 
-	emitProgress(data: any) {
+	emitProgress(data: any): void {
 		this.safeEmit('progress', data);
 	}
 
-	emitRate(data: any) {
+	emitRate(data: any): void {
 		this.safeEmit('rate', data);
 	}
 
-	emitSysStats(data: any) {
+	emitSysStats(data: any): void {
 		this.safeEmit('sys', data);
 	}
 }
