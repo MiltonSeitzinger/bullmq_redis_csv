@@ -1,4 +1,4 @@
-# 🎬 BullMQ CSV NestJS - ETL System
+# BullMQ CSV NestJS - Sistema ETL de Alta Performance
 
 <div align="center">
 
@@ -7,10 +7,13 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-DC382D?style=for-the-badge&logo=redis&logoColor=white)
 ![BullMQ](https://img.shields.io/badge/BullMQ-FF6B6B?style=for-the-badge)
+![SonarQube](https://img.shields.io/badge/SonarQube-4E9BCD?style=for-the-badge&logo=sonarqube&logoColor=white)
 
-**Sistema ETL de alta performance para procesamiento masivo de archivos CSV con colas distribuidas**
+**Sistema ETL enterprise-grade para procesamiento masivo de archivos CSV con colas distribuidas y monitoreo en tiempo real**
 
-[Características](#-características-principales) • [Instalación](#-instalación) • [Arquitectura](#-arquitectura) • [API](#-api-endpoints) • [Monitoreo](#-monitoreo-y-métricas)
+> 🚧 **Estado del Proyecto**: En progreso. El sistema procesa correctamente archivos CSV masivos pero está siendo optimizado para mejorar performance y manejo de errores.
+
+[Características](#-características-principales) • [Instalación](#-instalación) • [API](#-api-endpoints) • [Monitoreo](#-monitoreo-y-métricas)
 
 </div>
 
@@ -41,18 +44,18 @@
 
 ## 🎯 Descripción
 
-Sistema ETL (Extract, Transform, Load) enterprise-grade construido con **NestJS** y **BullMQ** para procesamiento masivo y asíncrono de archivos CSV. Diseñado para manejar millones de registros de forma eficiente mediante procesamiento por chunks, colas distribuidas y monitoring en tiempo real.
+Sistema ETL (Extract, Transform, Load) construido con **NestJS** y **BullMQ** para procesamiento masivo y asíncrono de archivos CSV. Diseñado para manejar millones de registros de forma eficiente mediante procesamiento por chunks, colas distribuidas y monitoring en tiempo real.
 
-### ¿Qué hace este proyecto?
+### ✨ ¿Qué hace este proyecto?
 
 - ✅ **Importa archivos CSV masivos** (1M+ registros) en PostgreSQL
-- ✅ **Procesa en chunks** para optimizar memoria y performance
+- ✅ **Procesa en chunks** para optimizar memoria y performance  
 - ✅ **Sistema de colas distribuidas** con BullMQ para procesamiento asíncrono
 - ✅ **Monitoring en tiempo real** con WebSocket y dashboard interactivo
 - ✅ **CRUD completo** para todas las entidades (Genres, Countries, Actors, Directors, Movies)
 - ✅ **Métricas Prometheus** y visualización con charts
 - ✅ **Bull Board** para administración de colas
-- ✅ **Cache en memoria** para optimización de lookups
+- ✅ **Procesamiento directo** de IDs sin validación de foreign keys
 
 ---
 
@@ -62,7 +65,7 @@ Sistema ETL (Extract, Transform, Load) enterprise-grade construido con **NestJS*
 - **Chunks inteligentes**: Divide archivos grandes en chunks de 5000 registros
 - **Procesamiento paralelo**: 5 workers concurrentes por defecto
 - **Bulk inserts optimizados**: Hasta 4000 registros por query
-- **Cache precargado**: Reduce queries a base de datos en 90%
+- **Procesamiento directo**: Convierte IDs del CSV directamente sin validación de foreign keys
 
 ### 📊 Monitoreo en Tiempo Real
 - **Dashboard interactivo**: Visualización de progreso con WebSocket
@@ -100,6 +103,8 @@ Sistema ETL (Extract, Transform, Load) enterprise-grade construido con **NestJS*
 | **CSV-Parse** | ^6.1.0 | Procesamiento CSV |
 | **Multer** | ^2.0.2 | Upload de archivos |
 | **Swagger** | ^11.2.1 | Documentación API |
+| **SonarQube** | ^3.1.0 | Análisis de calidad de código |
+| **Nginx** | Alpine | Reverse proxy (producción) |
 
 ---
 
@@ -184,17 +189,17 @@ Sistema ETL (Extract, Transform, Load) enterprise-grade construido con **NestJS*
 │  │  Process Flow per Chunk:                                           │  │
 │  │  1. Read CSV chunk (startLine → endLine)                          │  │
 │  │  2. Transform records (validate, map, clean)                      │  │
-│  │  3. Resolve foreign keys from cache                               │  │
+│  │  3. Convert CSV IDs to integers (no FK validation)               │  │
 │  │  4. Bulk insert to PostgreSQL                                     │  │
 │  │  5. Update metrics (Prometheus)                                   │  │
 │  │  6. Emit progress (WebSocket)                                     │  │
 │  │  7. Render progress bar (Console)                                 │  │
 │  │                                                                     │  │
-│  │  Cache (In-Memory for FK lookups):                                │  │
-│  │  • countries: Map<id, Country>   (240 entries)                    │  │
-│  │  • genres: Map<id, Genre>        (8 entries)                      │  │
-│  │  • directors: Map<id, Director>  (10K entries)                    │  │
-│  │  • actors: Map<id, Actor>        (50K entries)                    │  │
+│  │  Data Processing (Direct ID conversion):                          │  │
+│  │  • country_id: parseInt(csv.country_id)                           │  │
+│  │  • genre_id: parseInt(csv.genre_id)                               │  │
+│  │  • director_id: parseInt(csv.director_id)                         │  │
+│  │  • actor_id: parseInt(csv.actor_id)                               │  │
 │  └─────────────────────────────────────────────────────────────────────┘  │
 │                                                                            │
 │  ┌─────────────────────────────────────────────────────────────────────┐  │
@@ -354,11 +359,11 @@ Sistema ETL (Extract, Transform, Load) enterprise-grade construido con **NestJS*
 │    │      • Trim strings                                          │    │
 │    │      • Parse dates (dd-mm-yyyy → Date)                      │    │
 │    │      • Convert numbers (parseInt, parseFloat)                │    │
-│    │      • Resolve FKs from cache:                               │    │
-│    │        country_id:  cache.country.get(+row.country_id)      │    │
-│    │        genre_id:    cache.genre.get(+row.genre_id)          │    │
-│    │        director_id: cache.director.get(+row.director_id)    │    │
-│    │        actor_id:    cache.actor.get(+row.actor_id)          │    │
+│    │      • Convert CSV IDs to integers:                          │    │
+│    │        country_id:  parseInt(row.country_id)                 │    │
+│    │        genre_id:    parseInt(row.genre_id)                   │    │
+│    │        director_id: parseInt(row.director_id)               │    │
+│    │        actor_id:    parseInt(row.actor_id)                  │    │
 │    │      • Validate required fields                              │    │
 │    │      Result: Clean MovieEtlEntity objects                    │    │
 │    └──────────────────────────────────────────────────────────────┘    │
@@ -643,6 +648,15 @@ export class MovieEtlEntity {
 }
 ```
 
+**¿Por qué dos entidades Movie?**
+
+El sistema usa **dos entidades diferentes** para optimizar el rendimiento:
+
+- **Movie**: Para operaciones CRUD normales con relaciones TypeORM (`@ManyToOne`)
+- **MovieEtlEntity**: Para bulk insert masivo sin relaciones (solo columnas `country_id`, `genre_id`)
+
+**Razón técnica**: TypeORM **no puede hacer bulk insert con relaciones**. Al usar solo IDs enteros, el sistema puede insertar miles de registros por query sin resolver foreign keys, logrando **máxima performance**.
+
 ---
 
 ## 🚀 Instalación
@@ -669,29 +683,47 @@ npm install
 
 ### 3. Configurar variables de entorno
 
-Crear archivo `.env` en la raíz del proyecto:
+Crear archivo `.env` en la raíz del proyecto (copiar desde `env.example`):
 
 ```bash
-# Application
+# ===========================================
+# CONFIGURACIÓN DE LA APLICACIÓN
+# ===========================================
 PORT=5415
 SCOPE=development
 PREFIX=api/v1
 VERSION=1.0.0
 
-# Database
+# ===========================================
+# CONFIGURACIÓN DE BASE DE DATOS
+# ===========================================
 DATABASE_TYPE=postgres
 DATABASE_HOST=localhost
 DATABASE_PORT=5432
 DATABASE_USERNAME=postgres
-DATABASE_PASSWORD=postgres
-DATABASE_DATABASE=movies_db
+DATABASE_PASSWORD=postgres123
+DATABASE_DATABASE=movies_etl_db
 
-# Redis
+# ===========================================
+# CONFIGURACIÓN DE REDIS
+# ===========================================
 REDIS_HOST=localhost
 REDIS_PORT=6379
 
-# Queue
-QUEUE_CSV_PROCESSOR=csv-imports
+# ===========================================
+# CONFIGURACIÓN DE COLAS (BULLMQ)
+# ===========================================
+QUEUE_CSV_PROCESOR=csv-imports
+BULLMQ_ATTEMPTS=3
+BULLMQ_DELAY=2000
+BULLMQ_REMOVE_ON_COMPLETE=100
+BULLMQ_REMOVE_ON_FAIL=false
+BULLMQ_BACKOFF_TYPE=exponential
+
+# ===========================================
+# CONFIGURACIÓN DE PERFORMANCE
+# ===========================================
+MAX_ROWS_PER_INSERT=4000
 ```
 
 ### 4. Levantar servicios con Docker
@@ -740,6 +772,78 @@ La aplicación estará disponible en:
 - **Bull Board**: `http://localhost:3030/admin/queues`
 - **Prometheus Metrics**: `http://localhost:3030/metrics`
 
+## 🌐 Nginx Reverse Proxy (Producción)
+
+Para producción, el proyecto incluye **Nginx** como reverse proxy con las siguientes características:
+
+### **Configuración Nginx:**
+- ✅ **Rate Limiting**: Protección contra abuso (10 req/s API, 1 req/s uploads)
+- ✅ **Upload Optimizado**: Configuración especial para archivos CSV grandes
+- ✅ **SSL/TLS**: Soporte para HTTPS (configuración incluida)
+- ✅ **Compresión Gzip**: Optimización de transferencia
+- ✅ **Headers de Seguridad**: XSS, CSRF, Content-Type protection
+- ✅ **Health Checks**: Monitoreo de salud del backend
+
+### **URLs con Nginx:**
+```bash
+# Desarrollo (sin Nginx)
+http://localhost:5415/api/v1
+
+# Producción (con Nginx)
+http://localhost:80/api/v1
+https://yourdomain.com/api/v1
+```
+
+### **Rutas Nginx:**
+- **API**: `/api/*` → Backend NestJS
+- **Uploads**: `/api/v1/csv/import/*` → Rate limiting especial
+- **Bull Board**: `/admin/*` → Interfaz de administración de colas
+- **Métricas**: `/metrics` → Prometheus metrics
+- **Dashboard**: `/dashboard` → Dashboard en tiempo real
+- **Swagger**: `/docs` → Documentación API
+- **Health**: `/health` → Health check
+
+### **Comandos Docker con Nginx:**
+```bash
+# Desarrollo (sin Nginx)
+docker-compose up
+
+# Producción (con Nginx)
+docker-compose --profile production up -d
+
+# Solo servicios básicos
+docker-compose up postgres redis backend
+```
+
+### **Configuración SSL (Opcional):**
+```bash
+# Crear certificados SSL
+mkdir ssl
+# Colocar certificados en ./ssl/cert.pem y ./ssl/key.pem
+# Descomentar sección HTTPS en nginx.conf
+```
+
+## 🏗️ Arquitectura Simplificada
+
+```
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   CSV Upload     │───▶│   NestJS API     │───▶│   BullMQ Queue   │
+│   (Multer)       │    │   (Controller)   │    │   (Redis)       │
+└─────────────────┘    └─────────────────┘    └─────────────────┘
+                                                         │
+                                                         ▼
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│   Dashboard      │◀───│   WebSocket     │◀───│   Workers       │
+│   (Real-time)    │    │   Gateway       │    │   (5 concurrent)│
+└─────────────────┘    └─────────────────┘    └─────────────────┘
+                                                         │
+                                                         ▼
+                                                ┌─────────────────┐
+                                                │   PostgreSQL    │
+                                                │   (Bulk Insert) │
+                                                └─────────────────┘
+```
+
 ---
 
 ## ⚙️ Configuración
@@ -759,27 +863,37 @@ src/
 ├── bullmq/               # Sistema de colas
 │   ├── bullmq.module.ts
 │   ├── bullmq.provider.ts
+│   ├── const/
+│   │   ├── bull.const.ts
+│   │   └── Job.const.ts
 │   ├── enum/
 │   │   └── entity.enum.ts
+│   ├── interface/
+│   │   └── bullmq.interface.ts
 │   └── workers/
-│       ├── bulk-import.worker.ts  # Worker principal
-│       ├── genre.worker.ts
-│       ├── country.worker.ts
-│       ├── actor.worker.ts
-│       ├── director.worker.ts
-│       └── movie.worker.ts
+│       └── bulk-import.worker.ts     # Worker principal
 ├── common/
 │   └── interface/
+│       ├── common.interface.ts
 │       └── job-response.interface.ts
 ├── config/               # Configuración
 │   ├── app.config.ts
+│   ├── config.interface.ts
 │   ├── database.config.ts
-│   ├── env.validation.ts
-│   └── config.interface.ts
+│   └── env.validation.ts
 ├── countries/            # Módulo de países
+│   ├── countries.controller.ts
+│   ├── countries.service.ts
+│   ├── countries.module.ts
+│   ├── dto/
+│   │   └── create-country.dto.ts
+│   └── entities/
+│       └── country.entity.ts
 ├── csv/                  # Módulo de importación CSV
 │   ├── csv.controller.ts
 │   ├── csv.module.ts
+│   ├── config/
+│   │   └── csv-upload.config.ts
 │   ├── interfaces/
 │   │   ├── chunk-info.interface.ts
 │   │   └── import-progress.interface.ts
@@ -787,7 +901,21 @@ src/
 │       ├── csv-reader.service.ts     # Lectura de CSV por chunks
 │       └── bulk-import.service.ts     # Coordinación de imports
 ├── directors/            # Módulo de directores
+│   ├── directors.controller.ts
+│   ├── directors.service.ts
+│   ├── directors.module.ts
+│   ├── dto/
+│   │   └── create-director.dto.ts
+│   └── entities/
+│       └── director.entity.ts
 ├── genre/                # Módulo de géneros
+│   ├── genre.controller.ts
+│   ├── genre.service.ts
+│   ├── genre.module.ts
+│   ├── dto/
+│   │   └── create-genre.dto.ts
+│   ├── entities/
+│   │   └── genre.entity.ts
 │   └── enum/
 │       └── genre.enum.ts
 ├── metrics/              # Monitoreo
@@ -797,10 +925,14 @@ src/
 │   ├── monitoring.service.ts         # Prometheus
 │   └── system.service.ts             # System stats
 ├── movies/               # Módulo de películas
-│   ├── entities/
-│   │   ├── movie.entity.ts           # Con relaciones TypeORM
-│   │   └── movie.etl.entity.ts       # Sin relaciones (para ETL)
-│   └── ...
+│   ├── movies.controller.ts
+│   ├── movies.service.ts
+│   ├── movies.module.ts
+│   ├── dto/
+│   │   └── create-movie.dto.ts
+│   └── entities/
+│       ├── movie.entity.ts           # Con relaciones TypeORM
+│       └── movie.etl.entity.ts       # Sin relaciones (para ETL)
 ├── public/
 │   └── dashboard/
 │       └── index.html                # Dashboard real-time
@@ -811,11 +943,16 @@ src/
 ### Ajustar Performance
 
 #### Tamaño de Chunks
-```typescript
-// En la petición POST
-?chunkSize=5000  // Default
-?chunkSize=10000 // Chunks más grandes = menos jobs pero más memoria
-?chunkSize=2000  // Chunks más pequeños = más jobs pero menos memoria
+```bash
+# En la petición POST (query parameter)
+curl -X POST http://localhost:5415/api/v1/csv/import/movies \
+  -F "file=@movies.csv" \
+  -F "chunkSize=5000"    # Default: 5000 registros por chunk
+
+# Opciones de chunkSize:
+# chunkSize=2000   # Chunks pequeños = más jobs pero menos memoria
+# chunkSize=5000   # Default (recomendado)
+# chunkSize=10000  # Chunks grandes = menos jobs pero más memoria
 ```
 
 #### Concurrencia de Workers
@@ -852,9 +989,8 @@ Importa géneros desde un archivo CSV.
 
 **Request:**
 ```bash
-curl -X POST http://localhost:5415/api/v1/csv/import/genres \
-  -F "file=@genres.csv" \
-  -F "chunkSize=5000"
+curl -X POST "http://localhost:5415/api/v1/csv/import/genres?chunkSize=5000" \
+  -F "file=@genres.csv"
 ```
 
 **CSV Format:**
@@ -890,9 +1026,8 @@ Importa países desde un archivo CSV.
 
 **Request:**
 ```bash
-curl -X POST http://localhost:5415/api/v1/csv/import/countries \
-  -F "file=@countries.csv" \
-  -F "chunkSize=5000"
+curl -X POST "http://localhost:5415/api/v1/csv/import/countries?chunkSize=5000" \
+  -F "file=@countries.csv"
 ```
 
 **CSV Format:**
@@ -925,9 +1060,8 @@ Importa actores desde un archivo CSV.
 
 **Request:**
 ```bash
-curl -X POST http://localhost:5415/api/v1/csv/import/actors \
-  -F "file=@actors.csv" \
-  -F "chunkSize=5000"
+curl -X POST "http://localhost:5415/api/v1/csv/import/actors?chunkSize=5000" \
+  -F "file=@actors.csv"
 ```
 
 **CSV Format:**
@@ -960,9 +1094,8 @@ Importa directores desde un archivo CSV.
 
 **Request:**
 ```bash
-curl -X POST http://localhost:5415/api/v1/csv/import/directors \
-  -F "file=@directors.csv" \
-  -F "chunkSize=5000"
+curl -X POST "http://localhost:5415/api/v1/csv/import/directors?chunkSize=5000" \
+  -F "file=@directors.csv"
 ```
 
 **CSV Format:**
@@ -995,9 +1128,8 @@ Importa películas desde un archivo CSV.
 
 **Request:**
 ```bash
-curl -X POST http://localhost:5415/api/v1/csv/import/movies \
-  -F "file=@movies.csv" \
-  -F "chunkSize=5000"
+curl -X POST "http://localhost:5415/api/v1/csv/import/movies?chunkSize=5000" \
+  -F "file=@movies.csv"
 ```
 
 **CSV Format:**
@@ -1410,12 +1542,8 @@ scrape_configs:
 En la consola del servidor verás:
 ```
 ✅ BullMQ Queue inicializada (csv-imports)
-✅ Cache precargada:
-  Countries: 240
-  Genres: 8
-  Directors: 10000
-  Actors: 50000
 ✅ Bulk Import Worker iniciado (escuchando: csv-imports)
+✅ Procesamiento directo de IDs (sin validación FK)
 
 📂 Iniciando importación masiva de movies...
 📁 Archivo: /app/uploads/1234567890-movies.csv
@@ -1447,10 +1575,10 @@ En la consola del servidor verás:
    - Divide trabajo en unidades manejables
    - Permite procesamiento paralelo
 
-2. **Cache en Memoria**
-   - Precarga de entidades base (countries, genres, directors, actors)
-   - Reduce queries a DB en 90%
-   - Lookups O(1) con Map
+2. **Procesamiento Directo de IDs**
+   - Convierte IDs del CSV directamente a enteros
+   - No valida foreign keys (asume que existen)
+   - Procesamiento rápido sin consultas adicionales
 
 3. **Bulk Inserts**
    - Hasta 4000 rows por query
@@ -1491,19 +1619,46 @@ Import de 1M movies:
 
 ---
 
-## 📚 Documentación Adicional
+## 🔍 Calidad de Código
 
-El proyecto incluye documentación detallada adicional:
+### SonarQube Analysis
 
-- **[ARCHITECTURE_COMPLETE.md](ARCHITECTURE_COMPLETE.md)**: Arquitectura completa con CRUD asíncrono usando BullMQ
-- **[ARCHITECTURE_SIMPLIFIED.md](ARCHITECTURE_SIMPLIFIED.md)**: Arquitectura simplificada solo para imports CSV + lecturas
-- **[BULLMQ_GUIDE.md](BULLMQ_GUIDE.md)**: Guía completa de BullMQ desde básico hasta avanzado
-- **[CSV_BULK_PROCESSING.md](CSV_BULK_PROCESSING.md)**: Procesamiento masivo de CSV con chunks
-- **[CRUD_WITH_BULLMQ.md](CRUD_WITH_BULLMQ.md)**: CRUD completo con arquitectura asíncrona
-- **[NORMALIZATION_EXAMPLE.md](NORMALIZATION_EXAMPLE.md)**: Ejemplo de normalización de CSV
+El proyecto está configurado para análisis de calidad de código con **SonarQube**:
+
+```bash
+# Ejecutar análisis de SonarQube
+npm run sonar
+```
+
+**Métricas evaluadas:**
+- ✅ **Cobertura de código** (target: >80%)
+- ✅ **Duplicación de código** (target: <3%)
+- ✅ **Complejidad ciclomática** (target: <10)
+- ✅ **Mantenibilidad** (rating A)
+- ✅ **Confiabilidad** (rating A)
+- ✅ **Seguridad** (rating A)
+- ✅ **Code smells** y **bugs** detectados
+- ✅ **Vulnerabilidades** de seguridad
+
+**Configuración SonarQube:**
+```properties
+# sonar-project.properties
+sonar.projectKey=bullmq-csv-nest
+sonar.projectName=BullMQ CSV NestJS ETL System
+sonar.projectVersion=1.0.0
+sonar.sources=src
+sonar.tests=test
+sonar.exclusions=**/node_modules/**,**/dist/**,**/*.spec.ts
+sonar.typescript.lcov.reportPaths=coverage/lcov.info
+```
+
+**Integración CI/CD:**
+- Análisis automático en cada push
+- Reportes de calidad en Pull Requests
+- Badges de calidad en README
+- Notificaciones de degradación de calidad
 
 ---
-
 ## 🔧 Troubleshooting
 
 ### Problema: Jobs no se procesan
@@ -1576,20 +1731,31 @@ Proyecto de demostración de procesamiento ETL masivo con NestJS, BullMQ y Postg
 
 ---
 
-## 🙏 Agradecimientos
+## 🔧 URLs de Acceso
 
-- **NestJS** por el excelente framework
-- **BullMQ** por el sistema de colas robusto
-- **TypeORM** por el ORM completo
-- **Chart.js** por las visualizaciones
-- **Socket.IO** por el real-time
+### **Desarrollo (Sin Nginx)**
+- **API REST**: `http://localhost:5415/api/v1`
+- **Swagger**: `http://localhost:5415/docs`
+- **Dashboard**: `http://localhost:5415/dashboard`
+- **Bull Board**: `http://localhost:3030/admin/queues`
+- **Prometheus Metrics**: `http://localhost:3030/metrics`
 
----
+### **Producción (Con Nginx)**
+- **API REST**: `http://localhost:80/api/v1` o `https://yourdomain.com/api/v1`
+- **Swagger**: `http://localhost:80/docs` o `https://yourdomain.com/docs`
+- **Dashboard**: `http://localhost:80/dashboard` o `https://yourdomain.com/dashboard`
+- **Bull Board**: `http://localhost:80/admin/` o `https://yourdomain.com/admin/`
+- **Prometheus Metrics**: `http://localhost:80/metrics` o `https://yourdomain.com/metrics`
+- **Health Check**: `http://localhost:80/health` o `https://yourdomain.com/health`
 
-<div align="center">
+### **Comandos Docker**
+```bash
+# Desarrollo
+docker-compose up
 
-**⭐ Si te gustó este proyecto, dale una estrella! ⭐**
+# Producción con Nginx
+docker-compose --profile production up -d
 
-[🔝 Volver arriba](#-bullmq-csv-nestjs---etl-system)
-
-</div>
+# Solo servicios básicos
+docker-compose up postgres redis backend
+```

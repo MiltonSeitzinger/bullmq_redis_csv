@@ -19,6 +19,7 @@ import { ImportEntity } from '../enum/entity.enum';
 @Injectable()
 export class BulkImportWorker implements OnModuleInit {
   private readonly logger: Logger;
+  private worker: Worker<BulkImportJobData>;
 
   constructor(
     private readonly configService: ConfigService,
@@ -30,19 +31,23 @@ export class BulkImportWorker implements OnModuleInit {
     this.logger = new Logger(BulkImportWorker.name);
   }
 
+  getWorker(): Worker<BulkImportJobData> {
+    return this.worker;
+  }
+
   async onModuleInit() {
     const connection: RedisOptions = {
       host: this.configService.get<string>('REDIS_HOST')!,
       port: this.configService.get<number>('REDIS_PORT')!,
     };
 
-    new Worker<BulkImportJobData>(
+    this.worker = new Worker<BulkImportJobData>(
       BULLMQ_WORKER_OPTIONS.csv,
       async (job) => await this.processBulkImport(job),
       { connection, concurrency: 5 },
     );
 
-    this.logger.log('✅ Bulk Import Worker iniciado (escuchando: csv-imports)');
+    this.logger.log(`✅ Bulk Import Worker iniciado (escuchando: ${BULLMQ_WORKER_OPTIONS.csv})`);
   }
 
   /**

@@ -2,8 +2,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
 import { ConfigService } from '@nestjs/config';
-import { DocumentBuilder, type OpenAPIObject } from '@nestjs/swagger';
-import { SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule, DocumentBuilder, type OpenAPIObject } from '@nestjs/swagger';
 import { ValidationPipe } from '@nestjs/common';
 
 async function bootstrap() {
@@ -23,6 +22,8 @@ async function bootstrap() {
 	}
 
 	app.setGlobalPrefix(prefix);
+
+	
 	app.useGlobalPipes(
 		new ValidationPipe({
 			whitelist: true,

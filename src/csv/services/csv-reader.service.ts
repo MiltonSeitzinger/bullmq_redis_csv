@@ -34,17 +34,14 @@ export class CsvReaderService {
 			stream.on('data', (row) => {
 				currentLine++;
 
-				// Saltar hasta llegar al startLine
 				if (currentLine <= startLine) {
 					return;
 				}
 
-				// Leer el chunk
 				if (currentLine > startLine && currentLine <= endLine) {
 					results.push(row as T);
 				}
 
-				// Detener cuando se complete el chunk
 				if (currentLine > endLine) {
 					stream.destroy();
 				}
@@ -62,9 +59,6 @@ export class CsvReaderService {
 		});
 	}
 
-	/**
-	 * Calcula información de chunks para un archivo
-	 */
 	async getChunkInfo(filePath: string, chunkSize: number): Promise<ChunkInfo[]> {
 		const totalLines = await this.countLinesFromFile(filePath);
 		const totalChunks = Math.ceil(totalLines / chunkSize);
@@ -83,16 +77,10 @@ export class CsvReaderService {
 		return chunks;
 	}
 
-	/**
-	 * Verifica si un archivo existe
-	 */
 	fileExists(filePath: string): boolean {
 		return fs.existsSync(filePath);
 	}
 
-	/**
-	 * Elimina un archivo
-	 */
 	deleteFile(filePath: string): void {
 		if (this.fileExists(filePath)) {
 			fs.unlinkSync(filePath);

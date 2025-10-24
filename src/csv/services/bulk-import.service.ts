@@ -26,7 +26,7 @@ export class BulkImportService {
 
 		// Obtener información de chunks
 		const chunks = await this.csvReader.getChunkInfo(filePath, chunkSize);
-		const totalLines = chunks[chunks!.length - 1]!.endLine;
+		const totalLines = chunks[chunks.length - 1]!.endLine;
 
 		console.log(`📊 Total de registros: ${totalLines.toLocaleString()}`);
 		console.log(`📦 Total de chunks: ${chunks.length}`);
